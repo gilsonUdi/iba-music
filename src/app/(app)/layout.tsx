@@ -14,17 +14,19 @@ import { useAuth } from "@/hooks/useAuth";
 import { signOut } from "@/lib/auth";
 import { primaryRoleLabel } from "@/lib/types";
 import Sheet from "@/components/ui/Sheet";
+import SeletorIgreja from "@/components/layout/SeletorIgreja";
+import TemaToggle from "@/components/layout/TemaToggle";
 
 const NAV_ITEMS = [
   { href: "/igrejas",     label: "Igrejas",             shortLabel: "Igrejas",    icon: Building2,       roles: ["super_admin"] },
   { href: "/dashboard",   label: "Início",              shortLabel: "Início",     icon: LayoutDashboard, roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
-  { href: "/cifras",      label: "Cifras",              shortLabel: "Cifras",     icon: Guitar,          roles: ["pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
-  { href: "/escalas",     label: "Escalas",             shortLabel: "Escalas",    icon: Calendar,        roles: ["pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
-  { href: "/repertorio",  label: "Repertório",          shortLabel: "Músicas",    icon: Library,         roles: ["pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
-  { href: "/equipes",     label: "Equipes",             shortLabel: "Equipes",    icon: Users2,          roles: ["pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
-  { href: "/membros",     label: "Membros",             shortLabel: "Membros",    icon: Users,           roles: ["pastor", "diretor_musical", "lider_equipe"] },
-  { href: "/notificacoes",label: "Avisos",              shortLabel: "Avisos",     icon: Bell,            roles: ["pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
-  { href: "/prestacao",   label: "Prestação de Contas", shortLabel: "Prestação",  icon: ClipboardCheck,  roles: ["pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
+  { href: "/cifras",      label: "Cifras",              shortLabel: "Cifras",     icon: Guitar,          roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
+  { href: "/escalas",     label: "Escalas",             shortLabel: "Escalas",    icon: Calendar,        roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
+  { href: "/repertorio",  label: "Repertório",          shortLabel: "Músicas",    icon: Library,         roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
+  { href: "/equipes",     label: "Equipes",             shortLabel: "Equipes",    icon: Users2,          roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
+  { href: "/membros",     label: "Membros",             shortLabel: "Membros",    icon: Users,           roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe"] },
+  { href: "/notificacoes",label: "Avisos",              shortLabel: "Avisos",     icon: Bell,            roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
+  { href: "/prestacao",   label: "Prestação de Contas", shortLabel: "Prestação",  icon: ClipboardCheck,  roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
 ] as const;
 
 function Avatar({ nome, size = 36 }: { nome: string; size?: number }) {
@@ -83,10 +85,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div className="flex h-[100dvh] overflow-hidden print:block print:h-auto print:overflow-visible">
 
       {/* ── Menu lateral (desktop) ── */}
-      <aside className="hidden md:flex flex-col w-64 shrink-0 border-r border-white/5 print:!hidden"
-        style={{ background: "linear-gradient(180deg, rgba(20,12,44,0.85), rgba(11,7,24,0.9))", backdropFilter: "blur(16px)" }}>
+      <aside className="barra-lateral hidden md:flex flex-col w-64 shrink-0 border-r border-white/5 print:!hidden">
         <div className="flex flex-col h-full px-3 py-6">
-          <Link href="/dashboard" className="flex items-center gap-3 px-3 mb-8 group">
+          <Link href="/dashboard" className="flex items-center gap-3 px-3 mb-5 group">
             <div className="w-10 h-10 rounded-full overflow-hidden shrink-0 ring-2 ring-primary-500/40 group-hover:ring-primary-400 transition">
               <Image src="/logo.png" alt="IBA Music" width={40} height={40} className="object-cover w-full h-full" />
             </div>
@@ -96,7 +97,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
           </Link>
 
-          <nav className="flex-1 space-y-1">
+          <SeletorIgreja className="mx-1 mb-4" />
+
+          <nav className="flex-1 space-y-1 overflow-y-auto">
             {visibleItems.map(({ href, label, icon: Icon }) => {
               const a = ativo(href);
               return (
@@ -105,12 +108,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   href={href}
                   className={clsx(
                     "relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200",
-                    a ? "text-white" : "text-gray-500 hover:text-gray-900 hover:bg-white/5"
+                    a ? "item-menu-ativo" : "text-gray-500 hover:text-gray-900 hover:bg-white/5"
                   )}
-                  style={a ? {
-                    background: "linear-gradient(135deg, rgba(139,92,246,0.35), rgba(192,38,211,0.18))",
-                    boxShadow: "inset 0 0 0 1px rgba(167,139,250,0.25), 0 8px 24px -10px rgba(124,58,237,0.6)",
-                  } : undefined}
                 >
                   {a && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-primary-400 shadow-glow" />}
                   <Icon size={18} className={a ? "text-primary-700" : ""} />
@@ -128,6 +127,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <p className="text-xs truncate text-gray-400">{user.email}</p>
               </div>
             </div>
+            <TemaToggle comTexto />
             <button
               onClick={handleSignOut}
               className="flex items-center gap-2 w-full px-3 py-2.5 text-sm font-medium rounded-xl text-red-600 hover:bg-red-50 transition-colors"
@@ -142,15 +142,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col overflow-hidden print:block print:overflow-visible">
 
         {/* Cabeçalho (celular) */}
-        <header className="md:hidden flex items-center justify-between px-4 pb-3 shrink-0 border-b border-white/5 print:!hidden"
-          style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))", background: "rgba(11,7,24,0.75)", backdropFilter: "blur(16px)" }}>
-          <Link href="/dashboard" className="flex items-center gap-2.5">
+        <header className="barra-topo md:hidden flex items-center justify-between gap-2 px-4 pb-3 shrink-0 border-b border-white/5 print:!hidden"
+          style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
+          <Link href="/dashboard" className="flex items-center gap-2.5 shrink-0">
             <div className="w-8 h-8 rounded-full overflow-hidden shrink-0 ring-2 ring-primary-500/40">
               <Image src="/logo.png" alt="IBA Music" width={32} height={32} className="object-cover w-full h-full" />
             </div>
             <span className="font-extrabold text-sm tracking-tight texto-neon" style={{ fontFamily: "Sora, Inter, sans-serif" }}>IBA Music</span>
           </Link>
-          <button onClick={() => setMoreOpen(true)} aria-label="Abrir menu do perfil">
+          <SeletorIgreja compacto className="flex-1 min-w-0 max-w-[12rem]" />
+          <button onClick={() => setMoreOpen(true)} aria-label="Abrir menu do perfil" className="shrink-0">
             <Avatar nome={user.name} size={32} />
           </button>
         </header>
@@ -161,8 +162,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </main>
 
         {/* ── Barra inferior (celular) ── */}
-        <nav className="md:hidden fixed bottom-3 left-3 right-3 z-40 rounded-3xl border border-white/10 shadow-nav print:!hidden"
-          style={{ background: "rgba(22,16,48,0.82)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", marginBottom: "env(safe-area-inset-bottom)" }}>
+        <nav className="barra-inferior md:hidden fixed bottom-3 left-3 right-3 z-40 rounded-3xl border border-white/10 shadow-nav print:!hidden"
+          style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
           <div className="flex items-center justify-around px-1 py-1.5">
             {mobileMain.map(({ href, shortLabel, icon: Icon }) => {
               const a = ativo(href);
@@ -214,6 +215,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 );
               })}
             </div>
+            <TemaToggle comTexto className="justify-center mb-2 bg-white/[0.04] rounded-2xl py-3" />
             <button onClick={handleSignOut}
               className="flex items-center justify-center gap-2 w-full px-4 py-3 text-sm font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-2xl transition-colors">
               <LogOut size={18} /> Sair da conta

@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/hooks/useAuth";
-import { Toaster } from "sonner";
+import ToasterTema from "@/components/layout/ToasterTema";
+import { SCRIPT_TEMA } from "@/lib/tema";
 
 export const metadata: Metadata = {
   title: "IBA Music",
@@ -10,16 +11,20 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#0b0718",
-  colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR">
+    // suppressHydrationWarning: o script abaixo pode adicionar a classe do tema antes do React
+    <html lang="pt-BR" suppressHydrationWarning>
+      <head>
+        {/* Aplica o tema salvo (claro/escuro) antes da página aparecer, sem piscar */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA }} />
+      </head>
       <body>
         <AuthProvider>
           {children}
-          <Toaster position="top-center" richColors theme="dark" toastOptions={{ style: { borderRadius: 16 } }} />
+          <ToasterTema />
         </AuthProvider>
       </body>
     </html>

@@ -23,18 +23,28 @@ service cloud.firestore {
     // igrejaId do usuário autenticado
     function myIgrejaId() { return userData().get("igrejaId", null); }
 
-    // Documento existente pertence à igreja do usuário.
+    // Igrejas que o usuário atende: a "de casa" e, para pastor e diretor musical,
+    // as outras igrejas marcadas pelo super admin (campo igrejasIds).
+    function minhasIgrejas() {
+      let d = userData();
+      let casa = [d.get("igrejaId", null)];
+      return userRoles().hasAny(["pastor", "diretor_musical"])
+        ? casa.concat(d.get("igrejasIds", []))
+        : casa;
+    }
+
+    // Documento existente pertence a uma igreja que o usuário atende.
     // Usuário sem igreja (que não seja super admin) não acessa nada de igreja.
     // Documentos antigos sem igrejaId devem ser migrados (tela Igrejas → super admin).
     function sameIgreja(docData) {
       return isSuperAdmin()
-        || (myIgrejaId() != null && docData.get("igrejaId", null) == myIgrejaId());
+        || (myIgrejaId() != null && docData.get("igrejaId", null) in minhasIgrejas());
     }
 
-    // Documento sendo criado/escrito pertence à igreja do usuário.
+    // Documento sendo criado/escrito pertence a uma igreja que o usuário atende.
     function sameIgrejaNew() {
       return isSuperAdmin()
-        || (myIgrejaId() != null && request.resource.data.get("igrejaId", null) == myIgrejaId());
+        || (myIgrejaId() != null && request.resource.data.get("igrejaId", null) in minhasIgrejas());
     }
 
     // Em updates: igrejaId não pode ser trocado (exceto super admin)
@@ -79,7 +89,7 @@ service cloud.firestore {
 
     // ───── Igrejas ────────────────────────────────────────────────
     match /igrejas/{igrejaId} {
-      allow read:                   if isPastor();
+      allow read:                   if isMembro();
       allow create, update, delete: if isSuperAdmin();
     }
 
@@ -103,7 +113,8 @@ service cloud.firestore {
         && !request.resource.data.keys().hasAny(["liderUid", "senhaTemporaria"]);
 
       // Cadastro: só atribui papéis do próprio nível para baixo, sempre na própria igreja
-      allow create: if isLiderEquipe()
+      allow create: if (isSuperAdmin() || !request.resource.data.keys().hasAny(["igrejasIds"]))
+        && isLiderEquipe()
         && sameIgrejaNew()
         && request.resource.data.roles is list
         && request.resource.data.roles.size() > 0
@@ -114,6 +125,7 @@ service cloud.firestore {
           isDiretor()
           && sameIgreja(resource.data)
           && keepsIgreja()
+          && (isSuperAdmin() || !changed().hasAny(["igrejasIds"]))
           && docRoles(resource.data).hasOnly(grantableRoles())
           && docRoles(request.resource.data).hasOnly(grantableRoles())
         )

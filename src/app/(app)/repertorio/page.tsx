@@ -19,6 +19,7 @@ import {
   Library, Plus, Search, X, Music2, Clock,
   CheckCircle2, XCircle, Star, BookMarked, ChevronDown, ChevronUp,
   AlertCircle, History, Timer, EyeOff, BarChart3, Unlock, Lock, FileDown, ListPlus, Check,
+  LayoutGrid, List as ListIcon,
 } from "lucide-react";
 import { corVisivel } from "@/lib/cores";
 import clsx from "clsx";
@@ -394,6 +395,44 @@ function CardMusica({
   );
 }
 
+// ── Linha de música (modo lista) ───────────────────────────────────────────────
+function LinhaMusica({
+  m, uso, favorita, equipesDaMusica, onFavorita, onEquipes, onAbrir,
+}: Parameters<typeof CardMusica>[0]) {
+  const dias = diasSemTocar(uso);
+  return (
+    <div className={clsx("flex items-center gap-3 px-3 sm:px-4 py-2.5 hover:bg-white/5 transition-colors", m.ativo === false && "opacity-60")}>
+      <button onClick={onAbrir} className="flex items-center gap-3 flex-1 min-w-0 text-left">
+        <span className="w-9 h-9 rounded-lg bg-primary-50 text-primary-700 font-bold text-sm flex items-center justify-center shrink-0">{m.tom}</span>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-gray-900 truncate text-sm">{m.titulo}</p>
+          <p className="text-xs text-gray-500 truncate">
+            {m.artista}
+            <span className={clsx("ml-1.5", dias !== undefined && dias > 60 ? "text-amber-600" : "text-gray-400")}>· {textoUltimaVez(dias)}</span>
+          </p>
+        </div>
+        {equipesDaMusica.length > 0 && (
+          <span className="hidden sm:flex items-center gap-1 shrink-0" title={equipesDaMusica.map(e => e.name).join(", ")}>
+            {equipesDaMusica.slice(0, 4).map(e => (
+              <span key={e.id} className="w-2 h-2 rounded-full" style={{ backgroundColor: corVisivel(e.cor) }} />
+            ))}
+          </span>
+        )}
+      </button>
+      <button onClick={onFavorita} title={favorita ? "Remover das favoritas" : "Favoritar"}
+        className={clsx("p-1.5 rounded-lg shrink-0", favorita ? "text-amber-500" : "text-gray-300 hover:text-amber-400")}>
+        <Star size={16} fill={favorita ? "currentColor" : "none"} />
+      </button>
+      {onEquipes && (
+        <button onClick={onEquipes} title="Adicionar ao repertório das equipes" aria-label="Adicionar ao repertório das equipes"
+          className="p-1.5 rounded-lg text-primary-600 hover:bg-primary-50 shrink-0">
+          <ListPlus size={17} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 // ── Página principal ───────────────────────────────────────────────────────────
 type Tab = "geral" | "equipe" | "votar" | "submissoes";
 type Filtro = { tipo: "todas" } | { tipo: "favoritas" } | { tipo: "naoTocadas" } | { tipo: "retiradas" } | { tipo: "tag"; tag: string };
@@ -426,6 +465,14 @@ export default function RepertorioPage() {
   const [buscaAdd,      setBuscaAdd]      = useState("");
 
   const [search,  setSearch]  = useState("");
+  const [visao, setVisao] = useState<"blocos" | "lista">("blocos");
+  useEffect(() => {
+    try { const v = localStorage.getItem("repertorio-visao"); if (v === "lista" || v === "blocos") setVisao(v); } catch { /* sem storage */ }
+  }, []);
+  function mudarVisao(v: "blocos" | "lista") {
+    setVisao(v);
+    try { localStorage.setItem("repertorio-visao", v); } catch { /* sem storage */ }
+  }
   const [filtro,  setFiltro]  = useState<Filtro>({ tipo: "todas" });
   const [diasX,   setDiasX]   = useState(60);
 
@@ -612,8 +659,10 @@ export default function RepertorioPage() {
     ativo ? "bg-primary-500 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
   );
 
-  const renderCard = (m: Musica) => (
-    <CardMusica
+  const renderCard = (m: Musica) => {
+    const Comp = visao === "lista" ? LinhaMusica : CardMusica;
+    return (
+    <Comp
       key={m.id}
       m={m}
       uso={uso[m.id]}
@@ -623,7 +672,11 @@ export default function RepertorioPage() {
       onEquipes={equipesEditaveis.length && m.ativo !== false ? () => setMusicaEquipes(m) : undefined}
       onAbrir={() => router.push(`/repertorio/${m.id}`)}
     />
-  );
+    );
+  };
+  const classeLista = visao === "lista"
+    ? "card overflow-hidden divide-y divide-white/5"
+    : "grid grid-cols-1 gap-3 sm:grid-cols-2";
 
   return (
     <div className="max-w-4xl mx-auto space-y-5">
@@ -689,9 +742,21 @@ export default function RepertorioPage() {
       )}
 
       {(tab === "geral" || tab === "equipe") && (
-        <div className="relative">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar por título, artista ou tag..." className="input pl-9" />
+        <div className="flex gap-2">
+          <div className="relative flex-1 min-w-0">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar por título, artista ou tag..." className="input pl-9" />
+          </div>
+          <div className="flex bg-white/5 border border-white/10 rounded-xl p-0.5 shrink-0" role="group" aria-label="Forma de exibir">
+            <button onClick={() => mudarVisao("blocos")} aria-label="Ver em blocos" aria-pressed={visao === "blocos"}
+              className={clsx("px-2.5 rounded-lg transition-colors", visao === "blocos" ? "bg-primary-500 text-white" : "text-gray-500 hover:text-gray-800")}>
+              <LayoutGrid size={17} />
+            </button>
+            <button onClick={() => mudarVisao("lista")} aria-label="Ver em lista" aria-pressed={visao === "lista"}
+              className={clsx("px-2.5 rounded-lg transition-colors", visao === "lista" ? "bg-primary-500 text-white" : "text-gray-500 hover:text-gray-800")}>
+              <ListIcon size={17} />
+            </button>
+          </div>
         </div>
       )}
 
@@ -738,7 +803,7 @@ export default function RepertorioPage() {
                   <p>{search || filtro.tipo !== "todas" ? "Nenhuma música neste filtro" : "Nenhuma música aprovada ainda"}</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{listaGeral.map(renderCard)}</div>
+                <div className={classeLista}>{listaGeral.map(renderCard)}</div>
               )}
             </>
           )}
@@ -782,7 +847,7 @@ export default function RepertorioPage() {
                   )}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{listaEquipe.map(renderCard)}</div>
+                <div className={classeLista}>{listaEquipe.map(renderCard)}</div>
               )}
             </>
           )}

@@ -258,7 +258,7 @@ export default function EstantePage() {
   const btn = "p-2.5 rounded-xl hover:bg-white/10 active:bg-white/15";
 
   return (
-    <div className="fixed inset-0 flex flex-col bg-[#07040f] text-gray-900 select-none">
+    <div className="estante-fundo fixed inset-0 flex flex-col bg-[#07040f] text-gray-900 select-none">
       {/* Barra superior */}
       {!palco && (
         <header className="shrink-0 flex items-center gap-1 px-2 py-1.5 border-b border-white/10 bg-black/40 backdrop-blur"

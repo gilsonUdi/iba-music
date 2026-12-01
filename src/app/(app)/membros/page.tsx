@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { EsqueletoLista } from "@/components/ui/Esqueleto";
 import { useAuth } from "@/hooks/useAuth";
-import { getAllUsers, updateUser, getEquipes, updateEquipe } from "@/lib/firestore";
+import { getAllUsers, updateUser, getEquipes, updateEquipe, getIgrejas } from "@/lib/firestore";
+import type { Igreja } from "@/lib/types";
 import type { Equipe } from "@/lib/types";
 import { registerUser } from "@/lib/auth";
 import {
@@ -44,6 +45,7 @@ interface FormData {
   liderCelulaTelefone: string;
   telefone: string;
   estadoCivil: EstadoCivil | "";
+  igrejasIds: string[]; // outras igrejas que atende (pastor/diretor) — só super admin edita
 }
 
 const EMPTY: FormData = {
@@ -52,6 +54,7 @@ const EMPTY: FormData = {
   instrumentos: [], instrumentoPrincipal: "", liderUid: "", telefone: "",
   celulaNome: "", liderCelulaNome: "", liderCelulaTelefone: "",
   estadoCivil: "",
+  igrejasIds: [],
 };
 
 export default function MembrosPage() {
@@ -63,6 +66,14 @@ export default function MembrosPage() {
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<AppUser | null>(null);
   const [form, setForm] = useState<FormData>(EMPTY);
+  const [igrejas, setIgrejas] = useState<Igreja[]>([]);
+  const ehSuperAdmin = !!user?.roles?.includes("super_admin");
+  // Pastor e diretor musical podem atender várias igrejas
+  const atendeVarias = form.roles.includes("pastor") || form.roles.includes("diretor_musical");
+
+  useEffect(() => {
+    if (ehSuperAdmin) getIgrejas().then(setIgrejas).catch(() => setIgrejas([]));
+  }, [ehSuperAdmin]);
   const [saving, setSaving] = useState(false);
   const [filterRole, setFilterRole] = useState<string>("todos");
 
@@ -107,6 +118,7 @@ export default function MembrosPage() {
       instrumentos: instrs,
       instrumentoPrincipal: u.instrumentoPrincipal ?? u.instrumento ?? "",
       liderUid: u.liderUid ?? "",
+      igrejasIds: u.igrejasIds ?? [],
       celulaNome: u.celulaNome ?? "",
       liderCelulaNome: u.liderCelulaNome ?? "",
       liderCelulaTelefone: u.liderCelulaTelefone ?? "",
@@ -164,11 +176,15 @@ export default function MembrosPage() {
           roles: form.roles,
           liderUid: form.liderUid || undefined,
           ...extras,
+          // só o super admin define as igrejas atendidas (a "de casa" não entra na lista)
+          ...(ehSuperAdmin ? { igrejasIds: atendeVarias ? form.igrejasIds.filter(id => id !== editingUser.igrejaId) : [] } : {}),
         });
         toast.success("Membro atualizado!");
       } else {
         if (!form.password || form.password.length < 6) { toast.error("Senha obrigatória (mínimo 6 caracteres)"); setSaving(false); return; }
-        const newUser = await registerUser(form.email, form.password, form.name, form.roles, form.liderUid || undefined, user?.igrejaId, extras);
+        const igrejasExtras = ehSuperAdmin && atendeVarias ? form.igrejasIds.filter(id => id !== user?.igrejaId) : [];
+        const newUser = await registerUser(form.email, form.password, form.name, form.roles, form.liderUid || undefined, user?.igrejaId,
+          igrejasExtras.length ? { ...extras, igrejasIds: igrejasExtras } : extras);
         // Lider de equipe: adiciona automaticamente à sua equipe
         if (minhaEquipe && !user?.roles?.includes("pastor")) {
           await updateEquipe(minhaEquipe.id, {
@@ -197,7 +213,7 @@ export default function MembrosPage() {
     }
   }
 
-  const isPastor = user?.roles?.includes("pastor");
+  const isPastor = user?.roles?.includes("pastor") || ehSuperAdmin;
   const isDiretor = user?.roles?.includes("diretor_musical") && !isPastor;
   const isLiderEquipe = user?.roles?.includes("lider_equipe") && !isPastor && !isDiretor;
   const canManage = isPastor || isDiretor || isLiderEquipe;
@@ -588,6 +604,32 @@ export default function MembrosPage() {
                 <p className="text-xs text-primary-600 mt-1.5">Principal: {INSTRUMENTO_LABELS[form.instrumentoPrincipal as Instrumento]}</p>
               )}
             </div>
+          )}
+
+          {/* Igrejas atendidas (pastor/diretor) — só o super admin vê */}
+          {ehSuperAdmin && atendeVarias && igrejas.length > 1 && (
+            <fieldset className="rounded-2xl border border-white/10 p-3 space-y-2">
+              <legend className="px-1 text-sm font-semibold text-gray-700">Igrejas que atende</legend>
+              <p className="text-xs text-gray-400">A igreja de casa já vale. Marque as outras em que esta pessoa também serve.</p>
+              <div className="flex flex-wrap gap-2">
+                {igrejas.map(ig => {
+                  const casa = ig.id === (editingUser ? editingUser.igrejaId : user?.igrejaId);
+                  const marcada = casa || form.igrejasIds.includes(ig.id);
+                  return (
+                    <button key={ig.id} type="button" disabled={casa}
+                      onClick={() => setForm(f => ({
+                        ...f,
+                        igrejasIds: f.igrejasIds.includes(ig.id) ? f.igrejasIds.filter(x => x !== ig.id) : [...f.igrejasIds, ig.id],
+                      }))}
+                      className={clsx("px-3 py-1.5 rounded-full text-xs font-medium transition-colors",
+                        marcada ? "bg-primary-500 text-white" : "bg-white/5 text-gray-600 hover:bg-white/10",
+                        casa && "opacity-80 cursor-default")}>
+                      {ig.name}{casa && " · casa"}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
           )}
 
           {/* Célula (informada direto no cadastro do membro) */}

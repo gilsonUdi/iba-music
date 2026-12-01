@@ -76,7 +76,7 @@ export default function PrestacaoPage() {
         uid: user!.uid,
         musicoName: user!.name,
         liderUid: user!.liderUid ?? "",
-        igrejaId: user!.igrejaId,
+        igrejaId: user!.igrejaPrincipal ?? user!.igrejaId, // prestação é pessoal: igreja "de casa"
         mes,
         respostas,
       });

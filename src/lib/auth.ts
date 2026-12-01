@@ -33,12 +33,10 @@ export async function signOut() {
  * Solução: usar inMemoryPersistence na instância secundária para que ela nunca
  * grave no localStorage, preservando a sessão do admin intacta.
  */
-export interface RegisterExtras {
-  instrumento?: import("./types").Instrumento;
-  instrumentos?: import("./types").Instrumento[];
-  instrumentoPrincipal?: import("./types").Instrumento;
-  telefone?: string;
-}
+/** Dados opcionais gravados junto com o usuário novo. */
+export type RegisterExtras = Partial<Pick<import("./types").AppUser,
+  "instrumento" | "instrumentos" | "instrumentoPrincipal" | "telefone" | "estadoCivil" |
+  "celulaNome" | "liderCelulaNome" | "liderCelulaTelefone" | "igrejasIds">>;
 
 export async function registerUser(
   email: string,

@@ -173,3 +173,94 @@
   body { background: #fff !important; background-image: none !important; color: #111827; }
   .card { background: #fff; border-color: #e5e7eb; backdrop-filter: none; box-shadow: none; }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Barras do app (cores acompanham o tema)
+   ══════════════════════════════════════════════════════════════════════════ */
+.barra-lateral {
+  background: linear-gradient(180deg, rgba(20,12,44,0.85), rgba(11,7,24,0.9));
+  backdrop-filter: blur(16px);
+}
+.barra-topo {
+  background: rgba(11,7,24,0.75);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.barra-inferior {
+  background: rgba(22,16,48,0.82);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+.item-menu-ativo {
+  color: #fff;
+  background: linear-gradient(135deg, rgba(139,92,246,0.35), rgba(192,38,211,0.18));
+  box-shadow: inset 0 0 0 1px rgba(167,139,250,0.25), 0 8px 24px -10px rgba(124,58,237,0.6);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Tema claro: a paleta clara vem de tema.css (.tema-claro);
+   aqui ficam os ajustes do vidro, das barras e das transparências.
+   ══════════════════════════════════════════════════════════════════════════ */
+html.tema-claro body {
+  color: rgb(var(--c-gray-800));
+  background-image:
+    radial-gradient(900px 500px at 85% -10%, rgba(124, 58, 237, 0.10), transparent 60%),
+    radial-gradient(700px 420px at -10% 110%, rgba(192, 38, 211, 0.07), transparent 60%);
+}
+html.tema-claro ::selection { background: rgba(124, 58, 237, 0.2); color: inherit; }
+html.tema-claro * { scrollbar-color: rgba(0,0,0,.18) transparent; }
+html.tema-claro *::-webkit-scrollbar-thumb { background: rgba(0,0,0,.15); }
+html.tema-claro input, html.tema-claro select, html.tema-claro textarea { color-scheme: light; }
+
+html.tema-claro .card {
+  background: rgba(255,255,255,0.9);
+  border-color: rgba(124,58,237,0.10);
+  box-shadow: 0 1px 2px rgba(17,24,39,0.04), 0 8px 24px -14px rgba(76,29,149,0.25);
+}
+html.tema-claro .card:hover { border-color: rgba(124,58,237,0.25); box-shadow: 0 12px 32px -14px rgba(124,58,237,0.35); }
+html.tema-claro .input { background: #fff; border-color: rgba(17,24,39,0.12); }
+html.tema-claro .input:hover { border-color: rgba(17,24,39,0.22); }
+html.tema-claro .input:focus { background: #fff; box-shadow: 0 0 0 4px rgba(124,58,237,0.14); }
+html.tema-claro .btn-secondary { background: #fff; border-color: rgba(17,24,39,0.12); }
+html.tema-claro .btn-secondary:hover:not(:disabled) { background: #f8f7fc; border-color: rgba(17,24,39,0.2); }
+html.tema-claro .modal-panel { border-color: rgba(17,24,39,0.08); }
+html.tema-claro .modal-overlay { background: rgba(17, 12, 40, 0.35); }
+html.tema-claro .esqueleto { background: rgba(17,24,39,0.06); }
+html.tema-claro .esqueleto::after { background: linear-gradient(90deg, transparent, rgba(255,255,255,0.7), transparent); }
+html.tema-claro .texto-neon { background: linear-gradient(135deg, #6d28d9, #7c3aed 45%, #c026d3); -webkit-background-clip: text; background-clip: text; }
+
+html.tema-claro .barra-lateral { background: rgba(255,255,255,0.85); border-color: rgba(17,24,39,0.06); }
+html.tema-claro .barra-topo { background: rgba(255,255,255,0.85); border-color: rgba(17,24,39,0.06); }
+html.tema-claro .barra-inferior { background: rgba(255,255,255,0.92); border-color: rgba(17,24,39,0.08); box-shadow: 0 -8px 32px -8px rgba(76,29,149,0.18); }
+html.tema-claro .item-menu-ativo {
+  color: #4c1d95;
+  background: linear-gradient(135deg, rgba(139,92,246,0.14), rgba(192,38,211,0.08));
+  box-shadow: inset 0 0 0 1px rgba(124,58,237,0.2);
+}
+
+/* Transparências pensadas para o fundo escuro → equivalentes no claro */
+html.tema-claro .bg-white\/5,
+html.tema-claro .bg-white\/\[0\.03\],
+html.tema-claro .bg-white\/\[0\.04\]   { background-color: rgba(17,24,39,0.04); }
+html.tema-claro .bg-white\/\[0\.07\],
+html.tema-claro .bg-white\/10,
+html.tema-claro .hover\:bg-white\/5:hover,
+html.tema-claro .hover\:bg-white\/\[0\.08\]:hover,
+html.tema-claro .active\:bg-white\/5:active { background-color: rgba(17,24,39,0.06); }
+html.tema-claro .hover\:bg-white\/10:hover,
+html.tema-claro .active\:bg-white\/10:active,
+html.tema-claro .hover\:bg-white\/\[0\.12\]:hover { background-color: rgba(17,24,39,0.09); }
+html.tema-claro .border-white\/5   { border-color: rgba(17,24,39,0.06); }
+html.tema-claro .border-white\/10  { border-color: rgba(17,24,39,0.10); }
+html.tema-claro .border-white\/20  { border-color: rgba(17,24,39,0.18); }
+html.tema-claro .divide-white\/5 > * + * { border-color: rgba(17,24,39,0.06); }
+html.tema-claro .bg-black\/10 { background-color: rgba(124,58,237,0.04); }
+html.tema-claro .bg-black\/20 { background-color: rgba(17,24,39,0.06); }
+html.tema-claro .bg-black\/30,
+html.tema-claro .bg-black\/40,
+html.tema-claro .bg-black\/50 { background-color: rgba(255,255,255,0.9); }
+html.tema-claro .bg-black\/80,
+html.tema-claro .bg-black\/85 { background-color: rgba(255,255,255,0.95); }
+
+/* Estante segue o tema */
+html.tema-claro .estante-fundo { background-color: #fbfaff; }

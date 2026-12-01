@@ -78,7 +78,11 @@ export interface AppUser {
   email: string;
   name: string;
   roles: UserRole[];         // array — um usuário pode ter múltiplos papéis
-  igrejaId?: string;         // undefined apenas para super_admin
+  igrejaId?: string;         // igreja "de casa" (undefined apenas para super_admin)
+  igrejasIds?: string[];     // outras igrejas que atende (pastor/diretor musical) — só o super admin define
+  // Campos calculados no app (não são gravados):
+  igrejaPrincipal?: string;     // igreja "de casa" original
+  igrejasDisponiveis?: string[]; // igrejas que pode escolher no seletor
   instrumento?: Instrumento;            // mantido para retrocompat
   instrumentos?: Instrumento[];         // lista completa de instrumentos
   instrumentoPrincipal?: Instrumento;   // instrumento principal (exibição / escalas)

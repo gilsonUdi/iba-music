@@ -43,10 +43,12 @@ export default function PlataformaSearch({ plataforma, value, onChange, searchQu
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  // Pré-popula query ao abrir
+  // Ao abrir: preenche com título + artista e já pesquisa (sem precisar editar o texto)
   function handleOpen() {
-    if (searchQuery && !query) setQuery(searchQuery);
+    const q = (query || searchQuery || "").trim();
+    if (q && !query) setQuery(q);
     setOpen(true);
+    if (q && !results.length && !loading) buscar(q);
   }
 
   async function buscar(q: string) {

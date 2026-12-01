@@ -357,7 +357,7 @@ export default function EquipesPage() {
               value={form.cifraUrl ?? ""}
               onChange={e => setForm(f => ({ ...f, cifraUrl: e.target.value }))}
               className="input"
-              placeholder="https://docs.google.com/document/..."
+              placeholder="Cole aqui o link do Google Docs (opcional)"
             />
           </div>
           <div>
@@ -367,7 +367,7 @@ export default function EquipesPage() {
               value={form.vsUrl ?? ""}
               onChange={e => setForm(f => ({ ...f, vsUrl: e.target.value }))}
               className="input"
-              placeholder="https://onedrive.live.com/..."
+              placeholder="Cole aqui o link da pasta (opcional)"
             />
           </div>
           <div>

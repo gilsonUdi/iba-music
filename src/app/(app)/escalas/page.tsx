@@ -5,15 +5,18 @@ import { corVisivel } from "@/lib/cores";
 import { EsqueletoLista } from "@/components/ui/Esqueleto";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
-import { getEscalas, createEscala, updateEscala, deleteEscala, getEquipes, getMusicas, confirmarPresenca } from "@/lib/firestore";
+import { getEscalas, createEscala, updateEscala, deleteEscala, getEquipes, getMusicas, confirmarPresenca, publicarEscala } from "@/lib/firestore";
+import CalendarioEscalas from "@/components/escalas/CalendarioEscalas";
+import PlanejarDatas from "@/components/escalas/PlanejarDatas";
+import { tituloEscala } from "@/lib/exportar";
 import PaletaPicker, { PaletaResumo, nomeCor } from "@/components/escalas/PaletaPicker";
 import SetlistEditor from "@/components/escalas/SetlistEditor";
 import EscalaAcoes, { AvisarWhatsapp } from "@/components/escalas/EscalaAcoes";
 import { resolverSetlist } from "@/lib/exportar";
 import { mensagemErro } from "@/lib/errors";
 import {
-  CULTO_LABELS, INSTRUMENTO_LABELS, itensDoSetlist,
-  type Escala, type AppUser, type TipoCulto, type Musica, type Equipe, type Instrumento, type SetlistItem,
+  CULTO_LABELS, INSTRUMENTO_LABELS, itensDoSetlist, escalaPublicada,
+  type Escala, type EscalaMembro, type AppUser, type TipoCulto, type Musica, type Equipe, type Instrumento, type SetlistItem,
 } from "@/lib/types";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -22,6 +25,7 @@ import Sheet from "@/components/ui/Sheet";
 import {
   Calendar, Plus, X, Trash2, CheckCircle2, XCircle, Clock, Pencil,
   ChevronDown, ChevronUp, Music2, ListMusic, Users2, ChevronRight, Shirt, ExternalLink, PenLine,
+  CalendarDays, List as ListIcon, CalendarPlus, Send, Hammer, Save,
 } from "lucide-react";
 
 import clsx from "clsx";
@@ -35,7 +39,12 @@ export default function EscalasPage() {
   const [todasMusicas, setTodasMusicas] = useState<Musica[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [editando, setEditando] = useState<Escala | null>(null); // null = nova escala
+  const [planejando, setPlanejando] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [visao, setVisao] = useState<"lista" | "calendario">("lista");
+  const [mesCal, setMesCal] = useState(new Date());
+  const [publicando, setPublicando] = useState<string | null>(null);
 
   // Form
   const [data, setData] = useState("");
@@ -77,16 +86,47 @@ export default function EscalasPage() {
     // ?abrir=<id> (vindo da página da equipe) já expande a escala
     const abrir = new URLSearchParams(window.location.search).get("abrir");
     if (abrir) setExpandedId(abrir);
+    try { const v = localStorage.getItem("escalas-visao"); if (v === "lista" || v === "calendario") setVisao(v); } catch { /* sem storage */ }
   }, []);
 
-  function openNew() {
-    setData("");
+  function mudarVisao(v: "lista" | "calendario") {
+    setVisao(v);
+    try { localStorage.setItem("escalas-visao", v); } catch { /* sem storage */ }
+  }
+
+  /** Abre a escala na lista (vindo do calendário) e rola até ela. */
+  function abrirNaLista(e: Escala) {
+    mudarVisao("lista");
+    setExpandedId(e.id);
+    setTimeout(() => document.getElementById(`escala-${e.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+  }
+
+  function openNew(dataInicial = "") {
+    setEditando(null);
+    setData(dataInicial);
     setTipoCulto("domingo");
     setEquipeId("");
     setObservacoes("");
     setSelectedMusicos([]);
     setSelectedSetlist([]);
     setSelectedPaleta([]);
+    setShowModal(true);
+  }
+
+  function openEdit(escala: Escala) {
+    setEditando(escala);
+    setData(escala.data.slice(0, 10));
+    setTipoCulto(escala.tipoCulto);
+    setEquipeId(escala.equipeId ?? "");
+    setObservacoes(escala.observacoes ?? "");
+    // músicos já escalados (mesmo que não estejam mais na lista de músicos ativos)
+    setSelectedMusicos(escala.membros.map(m => todosUsers.find(u => u.uid === m.uid)
+      ?? ({ uid: m.uid, name: m.name, instrumento: m.instrumento, roles: ["musico"], email: "", ativo: true, createdAt: new Date() } as AppUser)));
+    setSelectedSetlist(itensDoSetlist(escala).map(i => {
+      const m = i.musicaId ? todasMusicas.find(x => x.id === i.musicaId) : undefined;
+      return { ...i, titulo: i.titulo || m?.titulo || "", artista: i.artista || m?.artista };
+    }));
+    setSelectedPaleta(escala.paletaCores ?? []);
     setShowModal(true);
   }
 
@@ -126,25 +166,47 @@ export default function EscalasPage() {
     });
   }, []);
 
-  async function handleCreate() {
+  /** O que falta para publicar (vazio = pode publicar). */
+  function pendenciasParaPublicar(membros: number, musicas: number): string[] {
+    const faltas: string[] = [];
+    if (!membros) faltas.push("os músicos");
+    if (!musicas) faltas.push("as músicas do setlist");
+    return faltas;
+  }
+
+  /**
+   * Salva a escala do formulário.
+   * publicar=false → fica (ou continua) em elaboração; publicar=true → valida e publica.
+   */
+  async function handleSalvar(publicar: boolean) {
     if (!data) { toast.error("Selecione a data do culto"); return; }
-    if (selectedMusicos.length === 0) { toast.error("Selecione ao menos um músico"); return; }
-    // Bloqueia duas equipes no mesmo dia para a mesma igreja
-    const conflito = escalas.find(e => e.data === data && e.igrejaId === user?.igrejaId);
+    const conflito = escalas.find(e => e.id !== editando?.id && e.data.slice(0, 10) === data && e.igrejaId === user?.igrejaId);
     if (conflito) {
       toast.error(`Já existe uma escala para ${format(parseISO(data), "dd/MM/yyyy")} (${conflito.equipeName ?? "sem equipe"}). Cada dia só pode ter uma equipe escalada.`);
       return;
     }
+    const jaPublicada = !!editando && escalaPublicada(editando);
+    if (publicar || jaPublicada) {
+      const faltas = pendenciasParaPublicar(selectedMusicos.length, selectedSetlist.length);
+      if (faltas.length) {
+        toast.error(`Para publicar, defina ${faltas.join(" e ")}. Ou salve em elaboração.`);
+        return;
+      }
+    }
     setSaving(true);
     try {
       const equipe = equipes.find(e => e.id === equipeId);
-      const membros = selectedMusicos.map(m => ({
-        uid: m.uid,
-        name: m.name,
-        instrumento: (m.instrumentoPrincipal ?? m.instrumento ?? "outro") as Instrumento,
-        confirmado: null as null,
-      }));
-      await createEscala({
+      // Mantém a confirmação de quem continua escalado
+      const membros: EscalaMembro[] = selectedMusicos.map(m => {
+        const antes = editando?.membros.find(x => x.uid === m.uid);
+        return {
+          uid: m.uid,
+          name: m.name,
+          instrumento: (antes?.instrumento ?? m.instrumentoPrincipal ?? m.instrumento ?? "outro") as Instrumento,
+          confirmado: antes?.confirmado ?? null,
+        };
+      });
+      const dados = {
         data,
         tipoCulto,
         equipeId: equipeId || undefined,
@@ -154,16 +216,46 @@ export default function EscalasPage() {
         setlistItens: selectedSetlist,
         setlist: selectedSetlist.map(i => i.musicaId).filter((x): x is string => !!x),
         paletaCores: selectedPaleta,
-        igrejaId: user?.igrejaId,
-        createdBy: user!.uid,
-      });
-      toast.success("Escala criada!");
+      };
+      let id = editando?.id;
+      if (editando) {
+        await updateEscala(editando.id, { ...dados, equipeId: equipeId || "", equipeName: equipe?.name ?? "" });
+      } else {
+        const ref = await createEscala({
+          ...dados, status: "elaboracao", igrejaId: user?.igrejaId, createdBy: user!.uid,
+        });
+        id = ref.id;
+      }
+      if (publicar && !jaPublicada && id) {
+        const escala = { ...(editando ?? {}), ...dados, id, igrejaId: editando?.igrejaId ?? user?.igrejaId } as Escala;
+        const avisados = await publicarEscala(escala, user!.uid, tituloEscala(escala));
+        toast.success(`Escala publicada! ${avisados} músico(s) avisado(s) no app.`);
+      } else {
+        toast.success(jaPublicada ? "Escala atualizada!" : "Escala salva em elaboração");
+      }
       setShowModal(false);
       await load();
     } catch (e) {
-      toast.error(mensagemErro(e, "Erro ao criar a escala"));
+      toast.error(mensagemErro(e, "Erro ao salvar a escala"));
     } finally {
       setSaving(false);
+    }
+  }
+
+  /** Publica direto pela lista (sem abrir o formulário). */
+  async function handlePublicar(escala: Escala) {
+    const faltas = pendenciasParaPublicar(escala.membros.length, itensDoSetlist(escala).length);
+    if (faltas.length) { toast.error(`Para publicar, defina ${faltas.join(" e ")}.`); return; }
+    if (!confirm(`Publicar a escala de ${tituloEscala(escala)}? Os ${escala.membros.length} músicos serão avisados no app.`)) return;
+    setPublicando(escala.id);
+    try {
+      const avisados = await publicarEscala(escala, user!.uid, tituloEscala(escala));
+      toast.success(`Escala publicada! ${avisados} músico(s) avisado(s) no app.`);
+      await load();
+    } catch (e) {
+      toast.error(mensagemErro(e, "Erro ao publicar a escala"));
+    } finally {
+      setPublicando(null);
     }
   }
 
@@ -262,18 +354,40 @@ export default function EscalasPage() {
           <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
             <Calendar size={24} className="text-primary-500" /> Escalas
           </h1>
-          <p className="text-gray-500 mt-1">{escalas.length} escalas cadastradas</p>
+          <p className="text-gray-500 mt-1">
+            {escalas.length} escalas{escalas.some(e => !escalaPublicada(e)) && ` · ${escalas.filter(e => !escalaPublicada(e)).length} em elaboração`}
+          </p>
         </div>
         {canEdit && (
-          <button onClick={openNew} className="btn-primary flex items-center gap-2">
-            <Plus size={16} /> Nova Escala
-          </button>
+          <div className="flex gap-2 flex-wrap">
+            <button onClick={() => setPlanejando(true)} className="btn-secondary flex items-center gap-2" title="Criar várias datas de uma vez">
+              <CalendarPlus size={16} /> <span className="hidden sm:inline">Planejar datas</span>
+            </button>
+            <button onClick={() => openNew()} className="btn-primary flex items-center gap-2">
+              <Plus size={16} /> Nova Escala
+            </button>
+          </div>
         )}
+      </div>
+
+      {/* Lista ou calendário */}
+      <div className="flex bg-white/5 border border-white/10 rounded-xl p-0.5 w-fit" role="group" aria-label="Forma de exibir">
+        <button onClick={() => mudarVisao("lista")} aria-pressed={visao === "lista"}
+          className={clsx("px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1.5", visao === "lista" ? "bg-primary-500 text-white" : "text-gray-500")}>
+          <ListIcon size={15} /> Lista
+        </button>
+        <button onClick={() => mudarVisao("calendario")} aria-pressed={visao === "calendario"}
+          className={clsx("px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1.5", visao === "calendario" ? "bg-primary-500 text-white" : "text-gray-500")}>
+          <CalendarDays size={15} /> Calendário
+        </button>
       </div>
 
       {/* Lista de escalas */}
       {loading ? (
         <EsqueletoLista />
+      ) : visao === "calendario" ? (
+        <CalendarioEscalas mes={mesCal} onMes={setMesCal} escalas={escalas} equipes={equipes}
+          podeCriar={!!canEdit} onAbrir={abrirNaLista} onNovaData={d => openNew(d)} />
       ) : escalas.length === 0 ? (
         <div className="card p-12 text-center text-gray-400">
           <Calendar size={40} className="mx-auto mb-3 opacity-40" />
@@ -289,8 +403,10 @@ export default function EscalasPage() {
             const setlistMusicas = resolverSetlist(escala, todasMusicas);
 
             const equipeCor = equipes.find(e => e.id === escala.equipeId)?.cor;
+            const publicada = escalaPublicada(escala);
             return (
-              <div key={escala.id} className="card overflow-hidden" style={equipeCor ? { borderLeft: `4px solid ${equipeCor}` } : {}}>
+              <div key={escala.id} id={`escala-${escala.id}`} className={clsx("card overflow-hidden scroll-mt-4", !publicada && "border-dashed")}
+                style={equipeCor ? { borderLeft: `4px ${publicada ? "solid" : "dashed"} ${equipeCor}` } : {}}>
                 {/* Cabeçalho */}
                 <div
                   className="flex items-center gap-4 p-5 cursor-pointer hover:bg-gray-50 transition-colors"
@@ -320,12 +436,21 @@ export default function EscalasPage() {
                       <span className="text-gray-400 text-sm">
                         {format(parseISO(escala.data), "EEEE", { locale: ptBR })}
                       </span>
+                      {!publicada && (
+                        <span className="badge bg-amber-100 text-amber-700"><Hammer size={10} /> Em elaboração</span>
+                      )}
                     </div>
                     <div className="flex items-center gap-3 mt-1 flex-wrap">
-                      <span className="text-xs text-gray-500 flex items-center gap-1">
-                        <CheckCircle2 size={12} className="text-green-500" /> {confirmados} confirmados
-                      </span>
-                      {pendentes > 0 && (
+                      {publicada ? (
+                        <span className="text-xs text-gray-500 flex items-center gap-1">
+                          <CheckCircle2 size={12} className="text-green-500" /> {confirmados} confirmados
+                        </span>
+                      ) : (
+                        <span className="text-xs text-gray-500 flex items-center gap-1">
+                          <Music2 size={12} className="text-primary-400" /> {escala.membros.length} músico{escala.membros.length !== 1 ? "s" : ""}
+                        </span>
+                      )}
+                      {publicada && pendentes > 0 && (
                         <span className="text-xs text-gray-500 flex items-center gap-1">
                           <Clock size={12} className="text-amber-500" /> {pendentes} aguardando
                         </span>
@@ -340,7 +465,7 @@ export default function EscalasPage() {
                   </div>
 
                   {/* Minha confirmação */}
-                  {meuStatus && (
+                  {meuStatus && publicada && (
                     <div className="shrink-0">
                       {meuStatus.confirmado === true && <span className="badge bg-green-100 text-green-700"><CheckCircle2 size={11} /> Confirmado</span>}
                       {meuStatus.confirmado === false && <span className="badge bg-red-100 text-red-700"><XCircle size={11} /> Recusado</span>}
@@ -364,6 +489,22 @@ export default function EscalasPage() {
                 {/* Conteúdo expandido */}
                 {expanded && (
                   <div className="border-t border-gray-100 px-5 py-4 bg-gray-50 space-y-4">
+                    {!publicada && (
+                      <div className="rounded-2xl bg-amber-50 border border-amber-100 p-3 text-sm text-amber-700 flex items-start gap-2">
+                        <Hammer size={15} className="shrink-0 mt-0.5" />
+                        <p>Escala <strong>em elaboração</strong>. A equipe já pode ver, mas a confirmação de presença abre quando ela for publicada.</p>
+                      </div>
+                    )}
+                    {canEdit && (
+                      <div className="flex flex-wrap gap-2">
+                        <button onClick={() => openEdit(escala)} className="btn-secondary text-sm py-2"><Pencil size={14} /> Editar escala</button>
+                        {!publicada && (
+                          <button onClick={() => handlePublicar(escala)} disabled={publicando === escala.id} className="btn-primary text-sm py-2">
+                            <Send size={14} /> {publicando === escala.id ? "Publicando…" : "Publicar"}
+                          </button>
+                        )}
+                      </div>
+                    )}
                     <EscalaAcoes escala={escala} itens={setlistMusicas} />
 
                     {escala.observacoes && editingSetlistId !== escala.id && (
@@ -500,6 +641,9 @@ export default function EscalasPage() {
                       <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2 flex items-center gap-1.5">
                         <Music2 size={13} /> Músicos
                       </p>
+                      {escala.membros.length === 0 && (
+                        <p className="text-sm text-gray-400 italic">Músicos ainda não definidos.</p>
+                      )}
                       <div className="grid grid-cols-1 gap-2">
                         {escala.membros.map(m => (
                           <div key={m.uid} className="flex items-center gap-3 bg-white rounded-xl p-3 border border-gray-100">
@@ -511,14 +655,14 @@ export default function EscalasPage() {
                               <p className="text-xs text-gray-400">{INSTRUMENTO_LABELS[m.instrumento]}</p>
                             </div>
                             <div className="flex items-center gap-2">
-                              {m.confirmado === true && <span className="badge bg-green-100 text-green-700">Confirmado</span>}
-                              {m.confirmado === false && <span className="badge bg-red-100 text-red-700">Ausente</span>}
-                              {m.confirmado === null && <span className="badge bg-amber-100 text-amber-700">Aguardando</span>}
+                              {publicada && m.confirmado === true && <span className="badge bg-green-100 text-green-700">Confirmado</span>}
+                              {publicada && m.confirmado === false && <span className="badge bg-red-100 text-red-700">Ausente</span>}
+                              {publicada && m.confirmado === null && <span className="badge bg-amber-100 text-amber-700">Aguardando</span>}
                               {canEdit && m.uid !== user?.uid && (
                                 <AvisarWhatsapp nome={m.name} telefone={todosUsers.find(u => u.uid === m.uid)?.telefone} escala={escala} />
                               )}
 
-                              {m.uid === user?.uid && m.confirmado === null && (
+                              {publicada && m.uid === user?.uid && m.confirmado === null && (
                                 <>
                                   <button
                                     onClick={() => handleConfirmar(escala.id, m.uid, true)}
@@ -549,11 +693,16 @@ export default function EscalasPage() {
         </div>
       )}
 
+      {planejando && (
+        <PlanejarDatas equipes={equipes} escalasExistentes={escalas} igrejaId={user?.igrejaId} uid={user!.uid}
+          onFechar={() => setPlanejando(false)} onSalvo={() => { setPlanejando(false); load(); }} />
+      )}
+
       {/* ── Modal Nova Escala ─────────────────────────────────────────────────── */}
       {showModal && (
         <Sheet aberto onFechar={() => setShowModal(false)} className="sm:max-w-lg">
         <div className="flex items-center justify-between p-6 border-b border-gray-100">
-          <h2 className="font-bold text-gray-900 text-lg">Nova Escala</h2>
+          <h2 className="font-bold text-gray-900 text-lg">{editando ? "Editar escala" : "Nova escala"}</h2>
           <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600">
             <X size={20} />
           </button>
@@ -612,8 +761,9 @@ export default function EscalasPage() {
           {/* Músicos */}
           <div>
             <label className="label flex items-center gap-1.5">
-              <Music2 size={14} className="text-primary-500" /> Músicos escalados *
+              <Music2 size={14} className="text-primary-500" /> Músicos escalados
             </label>
+            <p className="text-xs text-gray-400 mb-2">Pode deixar para depois: salve em elaboração e complete quando souber.</p>
             {musicosDisponiveis.length === 0 ? (
               <p className="text-sm text-gray-400 border border-dashed border-gray-200 rounded-2xl p-4 text-center">
                 {equipeId ? "Nenhum músico cadastrado nesta equipe" : "Selecione uma equipe ou aguarde o carregamento"}
@@ -680,12 +830,26 @@ export default function EscalasPage() {
             />
           </div>
 
-          <div className="flex gap-3 pt-1">
-            <button onClick={() => setShowModal(false)} className="btn-secondary flex-1">Cancelar</button>
-            <button onClick={handleCreate} disabled={saving} className="btn-primary flex-1">
-              {saving ? "Criando..." : "Criar Escala"}
-            </button>
-          </div>
+          {editando && escalaPublicada(editando) ? (
+            <div className="flex gap-3 pt-1">
+              <button onClick={() => setShowModal(false)} className="btn-secondary flex-1">Cancelar</button>
+              <button onClick={() => handleSalvar(false)} disabled={saving} className="btn-primary flex-1">
+                <Save size={15} /> {saving ? "Salvando..." : "Salvar alterações"}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2 pt-1">
+              <div className="flex gap-3">
+                <button onClick={() => handleSalvar(false)} disabled={saving} className="btn-secondary flex-1">
+                  <Hammer size={15} /> {saving ? "Salvando..." : "Salvar em elaboração"}
+                </button>
+                <button onClick={() => handleSalvar(true)} disabled={saving} className="btn-primary flex-1">
+                  <Send size={15} /> Publicar
+                </button>
+              </div>
+              <p className="text-[11px] text-gray-400 text-center">Publicar exige músicos e músicas, e avisa os escalados no app.</p>
+            </div>
+          )}
         </div>
         </Sheet>
       )}

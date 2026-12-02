@@ -116,6 +116,11 @@ export interface EscalaMembro {
   confirmado: boolean | null; // null = aguardando, true = confirmado, false = recusou
 }
 
+/** "elaboracao": data/equipe definidas, ainda montando músicos e músicas. "publicada": concluída. */
+export type StatusEscala = "elaboracao" | "publicada";
+
+export const escalaPublicada = (e: Pick<Escala, "status">) => e.status !== "elaboracao";
+
 export interface Escala {
   id: string;
   data: string;          // ISO date string
@@ -128,6 +133,8 @@ export interface Escala {
   setlist?: string[];    // IDs das músicas do repertório (legado e estatísticas)
   setlistItens?: SetlistItem[]; // setlist ordenado (repertório + avulsas)
   paletaCores?: string[]; // hex das cores de roupa combinadas
+  status?: StatusEscala;  // undefined = publicada (escalas antigas)
+  publicadaEm?: Date;
   igrejaId?: string;
   createdBy: string;
   createdAt: Date;

@@ -199,6 +199,28 @@ function mapEscala(d: { data(): Record<string, unknown> | undefined; id: string 
   return { ...data, id: d.id, membros, createdAt: toDate(data.createdAt) } as Escala;
 }
 
+/**
+ * Publica a escala (sai de "em elaboração") e avisa no app cada músico escalado.
+ * Devolve quantas pessoas foram avisadas.
+ */
+export async function publicarEscala(escala: Escala, autorUid: string, titulo: string): Promise<number> {
+  await updateDoc(doc(db, "escalas", escala.id), { status: "publicada", publicadaEm: serverTimestamp() });
+  const destinatarios = escala.membros.map(m => m.uid);
+  if (destinatarios.length) {
+    await addDoc(collection(db, "notificacoes"), clean({
+      titulo: "Escala publicada",
+      mensagem: `${titulo}. Confira o setlist e confirme sua presença em Escalas.`,
+      tipo: "escala",
+      destinatarios,
+      lidos: [],
+      igrejaId: escala.igrejaId,
+      createdBy: autorUid,
+      createdAt: serverTimestamp(),
+    }));
+  }
+  return destinatarios.length;
+}
+
 /** Membro confirma (true) ou recusa (false) a própria presença numa escala. */
 export async function confirmarPresenca(escalaId: string, uid: string, confirmado: boolean) {
   await updateDoc(doc(db, "escalas", escalaId), { [`confirmacoes.${uid}`]: confirmado });

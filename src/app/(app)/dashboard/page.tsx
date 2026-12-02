@@ -15,7 +15,7 @@ import {
   getEscalas, getMusicas, getAllMusicos, getNotificacoes, getPrestacaoControle, confirmarPresenca,
 } from "@/lib/firestore";
 import { mensagemErro } from "@/lib/errors";
-import { CULTO_LABELS, type Escala, type Musica, type Notificacao } from "@/lib/types";
+import { CULTO_LABELS, escalaPublicada, type Escala, type Musica, type Notificacao } from "@/lib/types";
 import { playlistYoutube, resolverSetlist } from "@/lib/exportar";
 import { PaletaResumo } from "@/components/escalas/PaletaPicker";
 import { Esqueleto } from "@/components/ui/Esqueleto";
@@ -182,8 +182,14 @@ export default function DashboardPage() {
                 </div>
               </div>
 
+              {!escalaPublicada(destaque) && (
+                <p className="inline-flex items-center gap-1.5 text-sm font-semibold px-3 py-1.5 rounded-full bg-amber-500/20 text-amber-100">
+                  Escala em elaboração — músicos e músicas ainda sendo definidos
+                </p>
+              )}
+
               {/* minha presença */}
-              {meuStatus && (
+              {meuStatus && escalaPublicada(destaque) && (
                 meuStatus.confirmado === null ? (
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2 bg-black/20 rounded-2xl p-3 border border-white/10">
                     <p className="text-sm text-white flex-1">Você está escalado(a). Vai participar?</p>

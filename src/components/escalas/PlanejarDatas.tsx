@@ -30,7 +30,10 @@ export default function PlanejarDatas({
   const [mes, setMes] = useState(format(new Date(), "yyyy-MM"));
   const [salvando, setSalvando] = useState(false);
 
-  const ocupadas = new Set(escalasExistentes.map(e => e.data.slice(0, 10)));
+  // Pode haver várias escalas no mesmo dia; só não a mesma equipe duas vezes
+  const chave = (data: string, equipeId: string) => `${data}|${equipeId}`;
+  const ocupadas = new Set(escalasExistentes.filter(e => e.equipeId).map(e => chave(e.data.slice(0, 10), e.equipeId!)));
+  const ocupada = (l: Linha) => !!l.data && !!l.equipeId && ocupadas.has(chave(l.data, l.equipeId));
 
   function adicionarDiasDaSemana(diaSemana: number, tipo: TipoCulto) {
     const inicio = startOfMonth(parseISO(`${mes}-01`));
@@ -52,10 +55,11 @@ export default function PlanejarDatas({
   async function salvar() {
     const validas = linhas.filter(l => l.data);
     if (!validas.length) { toast.error("Informe ao menos uma data"); return; }
-    const conflitos = validas.filter(l => ocupadas.has(l.data));
-    const repetidas = validas.filter((l, i) => validas.findIndex(x => x.data === l.data) !== i);
-    const criar = validas.filter(l => !ocupadas.has(l.data)).filter((l, i, arr) => arr.findIndex(x => x.data === l.data) === i);
-    if (!criar.length) { toast.error("Todas essas datas já têm escala."); return; }
+    const igual = (a: Linha, b: Linha) => a.data === b.data && !!a.equipeId && a.equipeId === b.equipeId;
+    const conflitos = validas.filter(ocupada);
+    const repetidas = validas.filter((l, i) => validas.findIndex(x => igual(x, l)) !== i);
+    const criar = validas.filter(l => !ocupada(l)).filter((l, i, arr) => arr.findIndex(x => igual(x, l)) === i || !l.equipeId);
+    if (!criar.length) { toast.error("Essas equipes já têm escala nessas datas."); return; }
     setSalvando(true);
     try {
       for (const l of criar) {
@@ -69,7 +73,7 @@ export default function PlanejarDatas({
       }
       toast.success(`${criar.length} escala(s) criada(s) em elaboração`);
       if (conflitos.length || repetidas.length) {
-        toast.info(`Ignoradas (já tinham escala ou estavam repetidas): ${[...conflitos, ...repetidas].map(l => format(parseISO(l.data), "dd/MM")).join(", ")}`);
+        toast.info(`Ignoradas (equipe já escalada na data ou repetida): ${[...conflitos, ...repetidas].map(l => format(parseISO(l.data), "dd/MM")).join(", ")}`);
       }
       onSalvo();
     } catch (e) {
@@ -106,7 +110,7 @@ export default function PlanejarDatas({
         {/* Linhas */}
         <div className="space-y-2">
           {linhas.map((l, i) => {
-            const ocupada = !!l.data && ocupadas.has(l.data);
+            const jaTem = ocupada(l);
             return (
               <div key={i} className="rounded-2xl border border-white/10 p-2.5 space-y-2">
                 <div className="flex gap-2 items-center">
@@ -129,7 +133,7 @@ export default function PlanejarDatas({
                     {equipes.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
                   </select>
                 </div>
-                {ocupada && <p className="text-[11px] text-amber-600">Já existe escala nesta data — será ignorada.</p>}
+                {jaTem && <p className="text-[11px] text-amber-600">Esta equipe já tem escala nesta data — será ignorada.</p>}
               </div>
             );
           })}

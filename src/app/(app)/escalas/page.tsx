@@ -148,12 +148,26 @@ export default function EscalasPage() {
   }
 
   function _preencherMusicosEquipe(equipe: Equipe) {
-    // equipe.membros = UIDs; allUsers foi carregado no load via getEquipes
-    // Precisamos do mapa uid→AppUser. Guardamos em todosUsers.
-    setSelectedMusicos(prev => {
-      const novos = todosUsers.filter(u => equipe.membros.includes(u.uid));
-      return novos;
-    });
+    const daEquipe = todosUsers.filter(u => equipe.membros.includes(u.uid));
+    const ocupados = ocupadosNoDia(data);
+    const livres = daEquipe.filter(u => !ocupados.has(u.uid));
+    const deFora = daEquipe.filter(u => ocupados.has(u.uid));
+    setSelectedMusicos(livres);
+    if (deFora.length) {
+      toast.info(`Já escalados em outra escala neste dia (não marcados): ${deFora.map(u => u.name.split(" ")[0]).join(", ")}`);
+    }
+  }
+
+  /** Músicos já escalados em OUTRA escala na mesma data → onde estão. */
+  function ocupadosNoDia(dia: string): Map<string, string> {
+    const mapa = new Map<string, string>();
+    if (!dia) return mapa;
+    for (const e of escalas) {
+      if (e.id === editando?.id || e.data.slice(0, 10) !== dia) continue;
+      const onde = `${e.equipeName ?? "Sem equipe"} · ${CULTO_LABELS[e.tipoCulto] ?? e.tipoCulto}`;
+      for (const m of e.membros) if (!mapa.has(m.uid)) mapa.set(m.uid, onde);
+    }
+    return mapa;
   }
 
   // Todos os usuários (músicos) — carregado junto com equipes
@@ -180,9 +194,17 @@ export default function EscalasPage() {
    */
   async function handleSalvar(publicar: boolean) {
     if (!data) { toast.error("Selecione a data do culto"); return; }
-    const conflito = escalas.find(e => e.id !== editando?.id && e.data.slice(0, 10) === data && e.igrejaId === user?.igrejaId);
-    if (conflito) {
-      toast.error(`Já existe uma escala para ${format(parseISO(data), "dd/MM/yyyy")} (${conflito.equipeName ?? "sem equipe"}). Cada dia só pode ter uma equipe escalada.`);
+    // Pode haver várias escalas no mesmo dia (ex.: Louvor Principal e Louvor Kids), mas não a mesma equipe duas vezes
+    const mesmaEquipe = equipeId && escalas.find(e => e.id !== editando?.id && e.data.slice(0, 10) === data && e.equipeId === equipeId);
+    if (mesmaEquipe) {
+      toast.error(`A equipe ${mesmaEquipe.equipeName ?? ""} já tem escala em ${format(parseISO(data), "dd/MM/yyyy")}.`);
+      return;
+    }
+    // Um músico não pode estar em duas escalas no mesmo dia
+    const ocupados = ocupadosNoDia(data);
+    const emConflito = selectedMusicos.filter(m => ocupados.has(m.uid));
+    if (emConflito.length) {
+      toast.error(`Já escalados em outra escala neste dia: ${emConflito.map(m => `${m.name} (${ocupados.get(m.uid)})`).join("; ")}. Desmarque para continuar.`);
       return;
     }
     const jaPublicada = !!editando && escalaPublicada(editando);
@@ -329,6 +351,12 @@ export default function EscalasPage() {
   }
 
   function toggleMusico(u: AppUser) {
+    const jaSelecionado = selectedMusicos.some(m => m.uid === u.uid);
+    const onde = ocupadosNoDia(data).get(u.uid);
+    if (!jaSelecionado && onde) {
+      toast.error(`${u.name.split(" ")[0]} já está escalado(a) neste dia: ${onde}`);
+      return;
+    }
     setSelectedMusicos(prev =>
       prev.some(m => m.uid === u.uid)
         ? prev.filter(m => m.uid !== u.uid)
@@ -772,23 +800,32 @@ export default function EscalasPage() {
               <div className="space-y-1.5 max-h-48 overflow-y-auto border border-gray-100 rounded-2xl p-2">
                 {musicosDisponiveis.map(m => {
                   const sel = selectedMusicos.some(x => x.uid === m.uid);
+                  const onde = ocupadosNoDia(data).get(m.uid);
+                  const bloqueado = !!onde && !sel;
                   return (
                     <label
                       key={m.uid}
                       className={clsx(
-                        "flex items-center gap-3 p-2.5 rounded-xl cursor-pointer transition-colors",
-                        sel ? "bg-primary-50" : "hover:bg-gray-50"
+                        "flex items-center gap-3 p-2.5 rounded-xl transition-colors",
+                        bloqueado ? "opacity-55 cursor-not-allowed" : "cursor-pointer",
+                        sel ? (onde ? "bg-red-50" : "bg-primary-50") : !bloqueado && "hover:bg-gray-50"
                       )}
                     >
                       <input
                         type="checkbox"
                         checked={sel}
+                        disabled={bloqueado}
                         onChange={() => toggleMusico(m)}
                         className="w-4 h-4 accent-primary-500"
                       />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-gray-800">{m.name}</p>
                         <p className="text-xs text-gray-400">{INSTRUMENTO_LABELS[m.instrumento!] ?? "—"}</p>
+                        {onde && (
+                          <p className={clsx("text-[11px] font-medium", sel ? "text-red-600" : "text-amber-600")}>
+                            {sel ? "Conflito — já escalado(a) em " : "Já escalado(a): "}{onde}
+                          </p>
+                        )}
                       </div>
                     </label>
                   );

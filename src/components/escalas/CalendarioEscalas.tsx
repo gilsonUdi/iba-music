@@ -103,6 +103,14 @@ export default function CalendarioEscalas({
               {vazio && podeCriar && !foraDoMes && (
                 <Plus size={14} className="absolute bottom-1.5 left-1/2 -translate-x-1/2 text-gray-300 opacity-0 group-hover:opacity-100 transition-opacity" />
               )}
+              {/* Dia com escala: ainda dá para criar outra (ex.: Louvor Kids no mesmo dia) */}
+              {!vazio && podeCriar && !foraDoMes && (
+                <button onClick={ev => { ev.stopPropagation(); onNovaData(k); }}
+                  className="mt-auto self-center p-0.5 rounded-md text-gray-300 hover:text-primary-500 hover:bg-white/5"
+                  aria-label={`Criar outra escala em ${format(dia, "dd/MM")}`} title="Outra escala neste dia">
+                  <Plus size={12} />
+                </button>
+              )}
             </div>
           );
         })}
@@ -112,7 +120,7 @@ export default function CalendarioEscalas({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-gray-400 pt-1">
         <span className="flex items-center gap-1.5"><span className="w-4 h-2.5 rounded-sm bg-primary-500/40" /> Publicada</span>
         <span className="flex items-center gap-1.5"><span className="w-4 h-2.5 rounded-sm border border-dashed border-primary-400" /> Em elaboração</span>
-        {podeCriar && <span>Toque num dia vazio para criar uma escala</span>}
+        {podeCriar && <span>Toque num dia vazio (ou no +) para criar uma escala</span>}
       </div>
     </div>
   );

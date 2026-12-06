@@ -8,10 +8,14 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   getMusicas, createMusica, getMusicasPendentes, getMusicasByLider,
   getAllPastores, votarMusica, getRepertorioEquipe, setRepertorioEquipe,
-  getEquipes, getEscalas, getUser, setFavorita, getConfigRepertorio, setLiberacaoDireta,
+  getEquipes, getEscalas, getUser, setFavorita, getConfigRepertorio, setLiberacaoDireta, setPrazosRepertorio,
   aprovarSemVotacao,
 } from "@/lib/firestore";
-import { formatarDuracao, type Musica, type MusicaStatus, type Equipe } from "@/lib/types";
+import {
+  formatarDuracao, CLASSIFICACAO_LABELS, CONFIG_REPERTORIO_PADRAO,
+  type Musica, type MusicaStatus, type Equipe, type ClassificacaoMusica, type ConfigRepertorio,
+} from "@/lib/types";
+import { classificacaoEfetiva, tocadaRecente } from "@/lib/musica";
 import { toast } from "sonner";
 import Sheet from "@/components/ui/Sheet";
 import { mensagemErro } from "@/lib/errors";
@@ -19,7 +23,7 @@ import {
   Library, Plus, Search, X, Music2, Clock,
   CheckCircle2, XCircle, Star, BookMarked, ChevronDown, ChevronUp,
   AlertCircle, History, Timer, EyeOff, BarChart3, Unlock, Lock, FileDown, ListPlus, Check,
-  LayoutGrid, List as ListIcon,
+  LayoutGrid, List as ListIcon, Settings2, ArrowUpDown,
 } from "lucide-react";
 import { corVisivel } from "@/lib/cores";
 import clsx from "clsx";
@@ -336,9 +340,21 @@ function SeloEquipe({ e }: { e: Equipe }) {
   );
 }
 
+function SeloClassificacao({ c }: { c?: ClassificacaoMusica }) {
+  if (!c) return null;
+  return (
+    <span className={clsx("badge text-[10px]",
+      c === "nova" ? "bg-emerald-100 text-emerald-700" : c === "remake" ? "bg-sky-100 text-sky-700" : "bg-gray-100 text-gray-500")}>
+      {CLASSIFICACAO_LABELS[c]}
+    </span>
+  );
+}
+
 function CardMusica({
-  m, uso, favorita, equipesDaMusica, onFavorita, onEquipes, onAbrir,
+  m, uso, favorita, equipesDaMusica, onFavorita, onEquipes, onAbrir, classificacao, recente,
 }: {
+  classificacao?: ClassificacaoMusica;  // já considerando "Nova" que virou "Antiga"
+  recente?: boolean;                    // tocada há pouco (aviso de repetição)
   m: Musica;
   uso?: UsoMusica;
   favorita: boolean;
@@ -366,9 +382,12 @@ function CardMusica({
             {m.bpm && <span className="text-xs text-gray-400">{m.bpm} BPM</span>}
             {m.duracaoSeg && <span className="text-xs text-gray-400 flex items-center gap-0.5"><Timer size={10} />{formatarDuracao(m.duracaoSeg)}</span>}
             <span className={clsx("text-xs flex items-center gap-0.5",
-              dias === undefined ? "text-gray-400" : dias > 60 ? "text-amber-600" : "text-gray-400")}>
+              recente ? "text-amber-600" : "text-gray-400")}>
               <History size={10} /> {textoUltimaVez(dias)}
             </span>
+            <SeloClassificacao c={classificacao} />
+            {m.medley && <span className="badge bg-orange-100 text-orange-700 text-[10px]">Medley</span>}
+            {m.estilo && <span className="text-xs text-purple-600">{m.estilo}</span>}
             {m.ativo === false && <span className="badge bg-gray-100 text-gray-500 text-[10px]"><EyeOff size={9} /> Retirada</span>}
           </div>
           {equipesDaMusica.length > 0 && (
@@ -397,7 +416,7 @@ function CardMusica({
 
 // ── Linha de música (modo lista) ───────────────────────────────────────────────
 function LinhaMusica({
-  m, uso, favorita, equipesDaMusica, onFavorita, onEquipes, onAbrir,
+  m, uso, favorita, equipesDaMusica, onFavorita, onEquipes, onAbrir, classificacao, recente,
 }: Parameters<typeof CardMusica>[0]) {
   const dias = diasSemTocar(uso);
   return (
@@ -405,10 +424,14 @@ function LinhaMusica({
       <button onClick={onAbrir} className="flex items-center gap-3 flex-1 min-w-0 text-left">
         <span className="w-9 h-9 rounded-lg bg-primary-50 text-primary-700 font-bold text-sm flex items-center justify-center shrink-0">{m.tom}</span>
         <div className="min-w-0 flex-1">
-          <p className="font-semibold text-gray-900 truncate text-sm">{m.titulo}</p>
+          <p className="font-semibold text-gray-900 truncate text-sm flex items-center gap-1.5">
+            <span className="truncate">{m.titulo}</span>
+            <SeloClassificacao c={classificacao} />
+            {m.medley && <span className="badge bg-orange-100 text-orange-700 text-[10px] shrink-0">Medley</span>}
+          </p>
           <p className="text-xs text-gray-500 truncate">
             {m.artista}
-            <span className={clsx("ml-1.5", dias !== undefined && dias > 60 ? "text-amber-600" : "text-gray-400")}>· {textoUltimaVez(dias)}</span>
+            <span className={clsx("ml-1.5", recente ? "text-amber-600" : "text-gray-400")}>· {textoUltimaVez(dias)}</span>
           </p>
         </div>
         {equipesDaMusica.length > 0 && (
@@ -435,7 +458,12 @@ function LinhaMusica({
 
 // ── Página principal ───────────────────────────────────────────────────────────
 type Tab = "geral" | "equipe" | "votar" | "submissoes";
-type Filtro = { tipo: "todas" } | { tipo: "favoritas" } | { tipo: "naoTocadas" } | { tipo: "retiradas" } | { tipo: "tag"; tag: string };
+type Filtro = { tipo: "todas" } | { tipo: "favoritas" } | { tipo: "naoTocadas" } | { tipo: "retiradas" } | { tipo: "tag"; tag: string }
+  | { tipo: "classe"; c: ClassificacaoMusica } | { tipo: "medley" };
+type Ordem = "az" | "artista" | "mais" | "menos" | "recentes";
+const ORDENS: Record<Ordem, string> = {
+  az: "A–Z (título)", artista: "Cantor / artista", mais: "Mais tocadas", menos: "Há mais tempo sem tocar", recentes: "Cadastradas por último",
+};
 
 export default function RepertorioPage() {
   const router = useRouter();
@@ -454,6 +482,12 @@ export default function RepertorioPage() {
   const [uso,           setUso]           = useState<Record<string, UsoMusica>>({});
   const [favoritas,     setFavoritas]     = useState<string[]>([]);
   const [liberacao,     setLiberacao]     = useState(false);
+  const [config,        setConfig]        = useState<ConfigRepertorio>(CONFIG_REPERTORIO_PADRAO);
+  const [prazosAberto,  setPrazosAberto]  = useState(false);
+  const [prazosForm,    setPrazosForm]    = useState({ mesesNova: 6, diasRepeticao: 30 });
+  const [ordem,         setOrdem]         = useState<Ordem>("az");
+  const [estiloSel,     setEstiloSel]     = useState("");
+  const [artistaSel,    setArtistaSel]    = useState("");
   const [loading,       setLoading]       = useState(true);
 
   // Repertório por equipe
@@ -500,6 +534,7 @@ export default function RepertorioPage() {
       setUso(usoDasMusicas(escalas));
       setFavoritas(eu?.favoritas ?? []);
       setLiberacao(cfg.liberacaoDireta);
+      setConfig(cfg);
       const visiveis = (isPastor || isDiretor)
         ? eqs
         : eqs.filter(e => e.membros.includes(user.uid) || e.liderId === user.uid);
@@ -575,6 +610,19 @@ export default function RepertorioPage() {
     }
   }
 
+  async function salvarPrazos() {
+    const mesesNova = Math.max(1, Math.round(prazosForm.mesesNova));
+    const diasRepeticao = Math.max(1, Math.round(prazosForm.diasRepeticao));
+    try {
+      await setPrazosRepertorio({ mesesNova, diasRepeticao });
+      setConfig(c => ({ ...c, mesesNova, diasRepeticao }));
+      setPrazosAberto(false);
+      toast.success("Prazos atualizados");
+    } catch (e) {
+      toast.error(mensagemErro(e, "Erro ao salvar os prazos"));
+    }
+  }
+
   async function toggleLiberacao() {
     const novo = !liberacao;
     const msg = novo
@@ -628,24 +676,47 @@ export default function RepertorioPage() {
     m.artista.toLowerCase().includes(termo) ||
     m.tags?.some(t => t.toLowerCase().includes(termo));
 
-  const listaGeral = musicas.filter(m => {
+  const classeDe = (m: Musica) => classificacaoEfetiva(m, config.mesesNova);
+  const estilos = useMemo(() => Array.from(new Set(musicas.map(m => m.estilo?.trim()).filter((x): x is string => !!x)))
+    .sort((a, b) => a.localeCompare(b, "pt-BR")), [musicas]);
+  const artistas = useMemo(() => Array.from(new Set(musicas.filter(m => m.ativo !== false).map(m => m.artista.trim()).filter(Boolean)))
+    .sort((a, b) => a.localeCompare(b, "pt-BR")), [musicas]);
+
+  /** Ordena conforme a escolha (título, artista, mais/menos tocadas, recentes). */
+  function ordenar(lista: Musica[]): Musica[] {
+    const porTitulo = (a: Musica, b: Musica) => a.titulo.localeCompare(b.titulo, "pt-BR");
+    const l = [...lista];
+    if (ordem === "artista") l.sort((a, b) => a.artista.localeCompare(b.artista, "pt-BR") || porTitulo(a, b));
+    else if (ordem === "mais") l.sort((a, b) => (uso[b.id]?.vezes ?? 0) - (uso[a.id]?.vezes ?? 0) || porTitulo(a, b));
+    else if (ordem === "menos") l.sort((a, b) => (diasSemTocar(uso[b.id]) ?? 1e9) - (diasSemTocar(uso[a.id]) ?? 1e9) || porTitulo(a, b));
+    else if (ordem === "recentes") l.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    else l.sort(porTitulo);
+    return l;
+  }
+
+  const casaFiltrosExtras = (m: Musica) =>
+    (!estiloSel || m.estilo?.trim() === estiloSel) && (!artistaSel || m.artista.trim() === artistaSel);
+
+  const listaGeral = ordenar(musicas.filter(m => {
     if (filtro.tipo === "retiradas") return m.ativo === false;
     if (m.ativo === false) return false;
     if (filtro.tipo === "favoritas") return favoritas.includes(m.id);
     if (filtro.tipo === "tag") return m.tags?.includes(filtro.tag);
+    if (filtro.tipo === "classe") return classeDe(m) === filtro.c;
+    if (filtro.tipo === "medley") return !!m.medley;
     if (filtro.tipo === "naoTocadas") {
       const d = diasSemTocar(uso[m.id]);
       return d === undefined || d >= diasX;
     }
     return true;
-  }).filter(casaBusca);
+  }).filter(casaBusca).filter(casaFiltrosExtras));
 
-  if (filtro.tipo === "naoTocadas") {
+  if (filtro.tipo === "naoTocadas" && ordem === "az") {
     // nunca tocadas primeiro, depois as há mais tempo sem tocar
     listaGeral.sort((a, b) => (diasSemTocar(uso[b.id]) ?? 1e9) - (diasSemTocar(uso[a.id]) ?? 1e9));
   }
 
-  const listaEquipe = musicas.filter(m => repEquipe.includes(m.id) && m.ativo !== false).filter(casaBusca);
+  const listaEquipe = ordenar(musicas.filter(m => repEquipe.includes(m.id) && m.ativo !== false).filter(casaBusca).filter(casaFiltrosExtras));
 
   const tabs = [
     { id: "geral" as Tab, label: "Lista Geral", show: true },
@@ -666,6 +737,8 @@ export default function RepertorioPage() {
       key={m.id}
       m={m}
       uso={uso[m.id]}
+      classificacao={classeDe(m)}
+      recente={tocadaRecente(diasSemTocar(uso[m.id]), config.diasRepeticao)}
       favorita={favoritas.includes(m.id)}
       equipesDaMusica={equipesDe(m.id)}
       onFavorita={() => toggleFavorita(m.id)}
@@ -717,6 +790,12 @@ export default function RepertorioPage() {
               ? "Cadastro direto liberado: as músicas entram no repertório sem votação."
               : "Rotina de aprovação ativa: novas músicas passam pela votação dos pastores."}
           </p>
+          {isPastor && (
+            <button onClick={() => { setPrazosForm({ mesesNova: config.mesesNova, diasRepeticao: config.diasRepeticao }); setPrazosAberto(true); }}
+              className="p-1.5 rounded-lg text-gray-500 hover:text-primary-600 shrink-0" title="Prazos do repertório" aria-label="Prazos do repertório">
+              <Settings2 size={15} />
+            </button>
+          )}
           {isPastor && (
             <button onClick={toggleLiberacao} className="text-xs font-semibold text-primary-600 hover:text-primary-800 shrink-0">
               {liberacao ? "Ativar votação" : "Liberar cadastro"}
@@ -775,6 +854,12 @@ export default function RepertorioPage() {
                 <button className={chip(filtro.tipo === "naoTocadas")} onClick={() => setFiltro({ tipo: "naoTocadas" })}>
                   <History size={11} /> Não tocadas
                 </button>
+                {(["nova", "antiga", "remake"] as ClassificacaoMusica[]).map(c => (
+                  <button key={c} className={chip(filtro.tipo === "classe" && filtro.c === c)} onClick={() => setFiltro({ tipo: "classe", c })}>
+                    {c === "nova" ? "Novas" : c === "antiga" ? "Antigas" : "Remakes"}
+                  </button>
+                ))}
+                <button className={chip(filtro.tipo === "medley")} onClick={() => setFiltro({ tipo: "medley" })}>Medleys</button>
                 {tags.map(([t, n]) => (
                   <button key={t} className={chip(filtro.tipo === "tag" && filtro.tag === t)} onClick={() => setFiltro({ tipo: "tag", tag: t })}>
                     {t} <span className="opacity-60">{n}</span>
@@ -785,6 +870,23 @@ export default function RepertorioPage() {
                     <EyeOff size={11} /> Retiradas
                   </button>
                 )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <label className="relative">
+                  <ArrowUpDown size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                  <select value={ordem} onChange={e => setOrdem(e.target.value as Ordem)} className="input py-2 pl-8 text-sm" aria-label="Ordenar por">
+                    {Object.entries(ORDENS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                  </select>
+                </label>
+                <select value={estiloSel} onChange={e => setEstiloSel(e.target.value)} className="input py-2 text-sm" aria-label="Estilo musical">
+                  <option value="">Todos os estilos</option>
+                  {estilos.map(e => <option key={e} value={e}>{e}</option>)}
+                </select>
+                <select value={artistaSel} onChange={e => setArtistaSel(e.target.value)} className="input py-2 text-sm" aria-label="Cantor ou artista">
+                  <option value="">Todos os cantores / artistas</option>
+                  {artistas.map(a => <option key={a} value={a}>{a}</option>)}
+                </select>
               </div>
 
               {filtro.tipo === "naoTocadas" && (
@@ -903,6 +1005,34 @@ export default function RepertorioPage() {
         </>
       )}
 
+      {/* Painel: prazos do repertório (pastor) */}
+      {prazosAberto && (
+        <Sheet aberto onFechar={() => setPrazosAberto(false)} className="sm:max-w-md">
+          <div className="p-6 space-y-4">
+            <h2 className="font-bold text-gray-900 text-lg flex items-center gap-2"><Settings2 size={18} className="text-primary-500" /> Prazos do repertório</h2>
+            <div>
+              <label className="label">Música &quot;Nova&quot; vira &quot;Antiga&quot; depois de</label>
+              <div className="flex items-center gap-2">
+                <input type="number" min={1} value={prazosForm.mesesNova} onChange={e => setPrazosForm(f => ({ ...f, mesesNova: Number(e.target.value) }))} className="input w-24 text-center" />
+                <span className="text-sm text-gray-600">meses</span>
+              </div>
+            </div>
+            <div>
+              <label className="label">Avisar repetição se a música foi tocada há menos de</label>
+              <div className="flex items-center gap-2">
+                <input type="number" min={1} value={prazosForm.diasRepeticao} onChange={e => setPrazosForm(f => ({ ...f, diasRepeticao: Number(e.target.value) }))} className="input w-24 text-center" />
+                <span className="text-sm text-gray-600">dias</span>
+              </div>
+              <p className="text-xs text-gray-400 mt-1">Aparece em laranja na lista e no setlist, para evitar repetir a mesma música.</p>
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => setPrazosAberto(false)} className="btn-secondary flex-1">Cancelar</button>
+              <button onClick={salvarPrazos} className="btn-primary flex-1">Salvar</button>
+            </div>
+          </div>
+        </Sheet>
+      )}
+
       {/* Painel: em quais equipes esta música está */}
       {musicaEquipes && (
         <Sheet aberto onFechar={() => setMusicaEquipes(null)} className="sm:max-w-md">
@@ -996,7 +1126,7 @@ export default function RepertorioPage() {
           <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600" aria-label="Fechar"><X size={20} /></button>
         </div>
         <div className="p-6 space-y-4">
-          <MusicaCampos form={form} setForm={setForm} />
+          <MusicaCampos form={form} setForm={setForm} musicas={musicas} />
           <div className="flex gap-3 pt-2">
             <button onClick={() => setShowModal(false)} className="btn-secondary flex-1">Cancelar</button>
             <button onClick={handleSave} disabled={saving} className="btn-primary flex-1">

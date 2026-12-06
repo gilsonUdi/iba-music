@@ -5,10 +5,16 @@ import { EsqueletoPagina } from "@/components/ui/Esqueleto";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import {
-  getMusica, updateMusica, deleteMusica, getEquipes, getEscalas,
+  getMusica, updateMusica, deleteMusica, getEquipes, getEscalas, getMusicas, getConfigRepertorio,
   enviarParaVotacao, setMusicaAtiva, setFavorita, getUser,
 } from "@/lib/firestore";
-import { formatarDuracao, type Musica, type Equipe } from "@/lib/types";
+import {
+  formatarDuracao, CLASSIFICACAO_LABELS, CULTO_LABELS, CONFIG_REPERTORIO_PADRAO,
+  type Musica, type Equipe, type ConfigRepertorio,
+} from "@/lib/types";
+import { classificacaoEfetiva, novaAte } from "@/lib/musica";
+import Link from "next/link";
+import { format, parseISO } from "date-fns";
 import { toast } from "sonner";
 import { mensagemErro } from "@/lib/errors";
 import {
@@ -90,6 +96,8 @@ export default function RepertorioDetalhePage() {
   const [equipesUsuario, setEquipesUsuario] = useState<Equipe[]>([]);
   const [uso, setUso] = useState<UsoMusica | undefined>();
   const [favorita, setFavoritaState] = useState(false);
+  const [todasMusicas, setTodasMusicas] = useState<Musica[]>([]);
+  const [config, setConfig] = useState<ConfigRepertorio>(CONFIG_REPERTORIO_PADRAO);
   const [loading, setLoading] = useState(true);
   const [aba, setAba] = useState<Aba>("youtube");
   const [cifraSel, setCifraSel] = useState(0);
@@ -106,9 +114,12 @@ export default function RepertorioDetalhePage() {
     async function load() {
       setLoading(true);
       try {
-        const [m, todasEquipes, escalas, eu] = await Promise.all([
+        const [m, todasEquipes, escalas, eu, ms, cfg] = await Promise.all([
           getMusica(id), getEquipes(user!.igrejaId), getEscalas(user!.igrejaId), getUser(user!.uid),
+          getMusicas(), getConfigRepertorio(),
         ]);
+        setTodasMusicas(ms);
+        setConfig(cfg);
         if (!m) { router.replace("/repertorio"); return; }
         setMusica(m);
         setForm(m);
@@ -221,6 +232,9 @@ export default function RepertorioDetalhePage() {
   const vs = fontesVS[Math.min(vsSel, fontesVS.length - 1)];
   const links = musica.links ?? [];
   const dias = diasSemTocar(uso);
+  const classificacao = classificacaoEfetiva(musica, config.mesesNova);
+  const original = musica.originalId ? todasMusicas.find(m => m.id === musica.originalId) : undefined;
+  const remakes = todasMusicas.filter(m => m.originalId === musica.id && m.ativo !== false);
   const retirada = musica.ativo === false;
 
   const btnAdicionar = (txt: string) => canEdit && (
@@ -310,7 +324,7 @@ export default function RepertorioDetalhePage() {
       {/* Edição */}
       {editando ? (
         <div className="card p-5 space-y-4">
-          <MusicaCampos form={form} setForm={setForm} />
+          <MusicaCampos form={form} setForm={setForm} musicas={todasMusicas} idAtual={musica.id} />
           <div className="flex gap-2 justify-end pt-2 border-t border-gray-100">
             <button onClick={() => { setForm(musica); setEditando(false); }} className="btn-secondary flex items-center gap-1.5 text-sm">
               <X size={14} /> Cancelar
@@ -335,13 +349,43 @@ export default function RepertorioDetalhePage() {
               <span className="badge bg-gray-100 text-gray-600 px-3 py-1 flex items-center gap-1"><Timer size={12} /> {formatarDuracao(musica.duracaoSeg)}</span>
             )}
             <span className={clsx("badge px-3 py-1 flex items-center gap-1",
-              dias === undefined ? "bg-gray-100 text-gray-500" : dias > 60 ? "bg-amber-50 text-amber-700" : "bg-green-50 text-green-700")}>
-              <History size={12} /> {textoUltimaVez(dias)}{uso?.vezes ? ` · ${uso.vezes}x` : ""}
+              dias === undefined ? "bg-gray-100 text-gray-500" : dias < config.diasRepeticao ? "bg-amber-50 text-amber-700" : "bg-green-50 text-green-700")}>
+              <History size={12} />
+              {uso?.ultima ? `Última vez: ${format(parseISO(uso.ultima), "dd/MM/yyyy")} (${textoUltimaVez(dias).replace("tocada ", "")})` : textoUltimaVez(dias)}
+              {uso?.vezes ? ` · ${uso.vezes}x` : ""}
             </span>
+            {classificacao && (
+              <span className={clsx("badge px-3 py-1",
+                classificacao === "nova" ? "bg-emerald-100 text-emerald-700" : classificacao === "remake" ? "bg-sky-100 text-sky-700" : "bg-gray-100 text-gray-600")}
+                title={classificacao === "nova" && musica.novaDesde ? `Nova até ${novaAte(musica, config.mesesNova)}` : undefined}>
+                {CLASSIFICACAO_LABELS[classificacao]}
+                {classificacao === "nova" && musica.novaDesde && <span className="font-normal opacity-75">&nbsp;até {novaAte(musica, config.mesesNova)}</span>}
+              </span>
+            )}
+            {musica.estilo && <span className="badge bg-purple-100 text-purple-700 px-3 py-1">{musica.estilo}</span>}
+            {musica.medley && <span className="badge bg-orange-100 text-orange-700 px-3 py-1">Medley</span>}
+            {musica.cultos?.map(c => (
+              <span key={c} className="badge bg-blue-100 text-blue-700 px-3 py-1">{CULTO_LABELS[c]}</span>
+            ))}
             {musica.tags?.map(t => (
               <span key={t} className="badge bg-gray-100 text-gray-400 px-3 py-1 flex items-center gap-1"><Tag size={11} /> {t}</span>
             ))}
           </div>
+
+          {(original || remakes.length > 0) && (
+            <div className="card p-3 flex flex-wrap items-center gap-2 text-sm">
+              {original && (
+                <Link href={`/repertorio/${original.id}`} className="inline-flex items-center gap-1.5 text-sky-700 hover:underline">
+                  Versão original: <strong>{original.titulo}</strong> <span className="text-gray-400">· {original.artista} · Tom {original.tom}</span>
+                </Link>
+              )}
+              {remakes.map(r => (
+                <Link key={r.id} href={`/repertorio/${r.id}`} className="inline-flex items-center gap-1.5 text-sky-700 hover:underline">
+                  Remake: <strong>{r.titulo}</strong> <span className="text-gray-400">· {r.artista} · Tom {r.tom}</span>
+                </Link>
+              ))}
+            </div>
+          )}
 
           {musica.observacoes && (
             <div className="card p-4 bg-amber-50/60 border-amber-100">

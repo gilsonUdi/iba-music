@@ -10,6 +10,7 @@ import type {
   PrestacaoPergunta, PrestacaoResposta, PrestacaoControle,
   UserRole, ConfigRepertorio, PaletaModelo, Cifra, Convite, Instrumento, EstadoCivil,
 } from "./types";
+import { CONFIG_REPERTORIO_PADRAO } from "./types";
 import { idCifra } from "./types";
 
 // ── HELPERS ────────────────────────────────────────────────────────────────────
@@ -317,11 +318,21 @@ export async function setFavorita(uid: string, musicaId: string, favorita: boole
 export async function getConfigRepertorio(): Promise<ConfigRepertorio> {
   try {
     const snap = await getDoc(doc(db, "configuracoes", "repertorio"));
-    return { liberacaoDireta: snap.exists() ? snap.data().liberacaoDireta === true : false };
+    const d = snap.exists() ? snap.data() : {};
+    return {
+      liberacaoDireta: d.liberacaoDireta === true,
+      mesesNova: Number(d.mesesNova) > 0 ? Number(d.mesesNova) : CONFIG_REPERTORIO_PADRAO.mesesNova,
+      diasRepeticao: Number(d.diasRepeticao) > 0 ? Number(d.diasRepeticao) : CONFIG_REPERTORIO_PADRAO.diasRepeticao,
+    };
   } catch {
-    // Regras antigas (sem a coleção configuracoes) negam a leitura: trata como bloqueado
-    return { liberacaoDireta: false };
+    // Regras antigas (sem a coleção configuracoes) negam a leitura: usa o padrão
+    return CONFIG_REPERTORIO_PADRAO;
   }
+}
+
+/** Pastor ajusta os prazos do repertório (meses de "Nova" e aviso de repetição). */
+export async function setPrazosRepertorio(prazos: Pick<ConfigRepertorio, "mesesNova" | "diasRepeticao">) {
+  await setDoc(doc(db, "configuracoes", "repertorio"), prazos, { merge: true });
 }
 
 export async function setLiberacaoDireta(liberacaoDireta: boolean) {

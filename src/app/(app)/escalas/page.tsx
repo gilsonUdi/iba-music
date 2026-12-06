@@ -5,7 +5,8 @@ import { corVisivel } from "@/lib/cores";
 import { EsqueletoLista } from "@/components/ui/Esqueleto";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
-import { getEscalas, createEscala, updateEscala, deleteEscala, getEquipes, getMusicas, confirmarPresenca, publicarEscala } from "@/lib/firestore";
+import { getEscalas, createEscala, updateEscala, deleteEscala, getEquipes, getMusicas, confirmarPresenca, publicarEscala, getConfigRepertorio } from "@/lib/firestore";
+import { usoDasMusicas } from "@/lib/estatisticas";
 import CalendarioEscalas from "@/components/escalas/CalendarioEscalas";
 import PlanejarDatas from "@/components/escalas/PlanejarDatas";
 import { tituloEscala } from "@/lib/exportar";
@@ -45,6 +46,7 @@ export default function EscalasPage() {
   const [visao, setVisao] = useState<"lista" | "calendario">("lista");
   const [mesCal, setMesCal] = useState(new Date());
   const [publicando, setPublicando] = useState<string | null>(null);
+  const [diasRepeticao, setDiasRepeticao] = useState(30);
 
   // Form
   const [data, setData] = useState("");
@@ -70,7 +72,8 @@ export default function EscalasPage() {
   async function load() {
     setLoading(true);
     try {
-      const [esc, eq, musicas] = await Promise.all([getEscalas(user?.igrejaId), getEquipes(user?.igrejaId), getMusicas(user?.igrejaId)]);
+      const [esc, eq, musicas, cfg] = await Promise.all([getEscalas(user?.igrejaId), getEquipes(user?.igrejaId), getMusicas(user?.igrejaId), getConfigRepertorio()]);
+      setDiasRepeticao(cfg.diasRepeticao);
       setEscalas(esc);
       setEquipes(eq.filter(e => e.ativo));
       setTodasMusicas(musicas.filter(m => m.ativo !== false));
@@ -364,6 +367,11 @@ export default function EscalasPage() {
     );
   }
 
+  /** Uso das músicas nas outras escalas (sem contar a que está sendo editada). */
+  function usoOutras(excluirId?: string) {
+    return usoDasMusicas(escalas.filter(e => e.id !== excluirId));
+  }
+
   function getMusicaById(id: string) {
     return todasMusicas.find(m => m.id === id);
   }
@@ -564,7 +572,8 @@ export default function EscalasPage() {
                       {/* Modo edição de setlist */}
                       {editingSetlistId === escala.id ? (
                         <div className="space-y-2">
-                          <SetlistEditor musicas={todasMusicas} itens={editSetlist} onChange={setEditSetlist} />
+                          <SetlistEditor musicas={todasMusicas} itens={editSetlist} onChange={setEditSetlist}
+                            uso={usoOutras(escala.id)} diasRepeticao={diasRepeticao} tipoCulto={escala.tipoCulto} />
                           <div>
                             <label className="label">Instruções gerais da celebração</label>
                             <textarea value={editInstrucoes} onChange={e => setEditInstrucoes(e.target.value)}
@@ -843,7 +852,8 @@ export default function EscalasPage() {
               <ListMusic size={14} className="text-primary-500" /> Setlist
             </label>
             <p className="text-xs text-gray-400 mb-2">Do repertório ou avulsas — arraste para ordenar</p>
-            <SetlistEditor musicas={todasMusicas} itens={selectedSetlist} onChange={setSelectedSetlist} />
+            <SetlistEditor musicas={todasMusicas} itens={selectedSetlist} onChange={setSelectedSetlist}
+              uso={usoOutras(editando?.id)} diasRepeticao={diasRepeticao} tipoCulto={tipoCulto} />
           </div>
 
           {/* Paleta de cores */}

@@ -12,15 +12,18 @@ import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Plus, Search, X, Music2, PenLine } from "lucide-react";
 import clsx from "clsx";
 import { TONS } from "@/components/musica/MusicaCampos";
-import type { Musica, SetlistItem } from "@/lib/types";
+import { CULTO_LABELS, CULTOS_TEMATICOS, type Musica, type SetlistItem, type TipoCulto } from "@/lib/types";
+import { diasSemTocar, textoUltimaVez, type UsoMusica } from "@/lib/estatisticas";
+import { tocadaRecente } from "@/lib/musica";
 
 function novoId() {
   return Math.random().toString(36).slice(2, 10);
 }
 
 function ItemOrdenavel({
-  item, indice, musica, onChange, onRemove,
+  item, indice, musica, onChange, onRemove, aviso,
 }: {
+  aviso?: string;      // ex.: "tocada há 12 dias" (repetição recente)
   item: SetlistItem;
   indice: number;
   musica?: Musica;
@@ -48,6 +51,7 @@ function ItemOrdenavel({
           {titulo}
         </p>
         {artista && <p className="text-xs text-gray-400 truncate">{artista}</p>}
+        {aviso && <p className="text-[11px] text-amber-600 font-medium">⚠ {aviso}</p>}
       </div>
       <select
         value={item.tom ?? ""}
@@ -70,11 +74,22 @@ export default function SetlistEditor({
   musicas,
   itens,
   onChange,
+  uso = {},
+  diasRepeticao = 30,
+  tipoCulto,
 }: {
   musicas: Musica[];
   itens: SetlistItem[];
   onChange: (itens: SetlistItem[]) => void;
+  uso?: Record<string, UsoMusica>;   // para o aviso de repetição
+  diasRepeticao?: number;
+  tipoCulto?: TipoCulto;             // para sugerir músicas indicadas
 }) {
+  const avisoDe = (musicaId?: string) => {
+    if (!musicaId) return undefined;
+    const d = diasSemTocar(uso[musicaId]);
+    return tocadaRecente(d, diasRepeticao) ? textoUltimaVez(d) : undefined;
+  };
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState("");
   const [avulsa, setAvulsa] = useState(false);
@@ -139,6 +154,7 @@ export default function SetlistEditor({
                   musica={item.musicaId ? musicas.find(m => m.id === item.musicaId) : undefined}
                   onChange={novo => onChange(itens.map(x => x.id === item.id ? novo : x))}
                   onRemove={() => onChange(itens.filter(x => x.id !== item.id))}
+                  aviso={avisoDe(item.musicaId)}
                 />
               ))}
             </div>
@@ -146,6 +162,30 @@ export default function SetlistEditor({
         </DndContext>
       )}
       {itens.length > 1 && <p className="text-[11px] text-gray-400">Arraste pelo ícone ⋮⋮ para mudar a ordem.</p>}
+
+      {/* Sugestões para o tipo de culto */}
+      {tipoCulto && CULTOS_TEMATICOS.includes(tipoCulto) && (() => {
+        const sugestoes = musicas
+          .filter(m => m.cultos?.includes(tipoCulto) && !jaNoSetlist.has(m.id))
+          .sort((a, b) => (diasSemTocar(uso[b.id]) ?? 1e9) - (diasSemTocar(uso[a.id]) ?? 1e9))
+          .slice(0, 8);
+        if (!sugestoes.length) return null;
+        return (
+          <div className="rounded-2xl bg-primary-50 p-2.5">
+            <p className="text-[11px] font-semibold text-primary-700 mb-1.5">Sugestões para {CULTO_LABELS[tipoCulto]}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {sugestoes.map(m => (
+                <button key={m.id} type="button" onClick={() => adicionarMusica(m)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-white/70 text-gray-800 hover:bg-white border border-primary-200/40"
+                  title={avisoDe(m.id) ?? textoUltimaVez(diasSemTocar(uso[m.id]))}>
+                  <Plus size={11} /> {m.titulo}
+                  {avisoDe(m.id) && <span className="text-amber-600">⚠</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Adicionar do repertório */}
       <div ref={ref} className="relative">
@@ -171,7 +211,10 @@ export default function SetlistEditor({
                   <p className="text-sm font-medium text-gray-800 truncate">{m.titulo}</p>
                   <p className="text-xs text-gray-400 truncate">{m.artista}</p>
                 </div>
-                <span className="text-xs text-gray-400 shrink-0">Tom {m.tom}</span>
+                <span className="text-right shrink-0">
+                  <span className="block text-xs text-gray-400">Tom {m.tom}</span>
+                  {avisoDe(m.id) && <span className="block text-[10px] text-amber-600">{avisoDe(m.id)}</span>}
+                </span>
               </button>
             ))}
           </div>

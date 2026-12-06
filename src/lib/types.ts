@@ -100,14 +100,24 @@ export interface AppUser {
 }
 
 // ── ESCALA ────────────────────────────────────────────────────────────────────
-export type TipoCulto = "domingo" | "quarta" | "especial" | "ensaio";
+export type TipoCulto =
+  | "domingo" | "quarta" | "especial" | "ensaio"
+  | "familia" | "ceia" | "celebracao" | "encontro" | "batismo";
 
 export const CULTO_LABELS: Record<TipoCulto, string> = {
   domingo: "Domingo",
   quarta: "Quarta-Feira",
   especial: "Culto Especial",
   ensaio: "Ensaio",
+  familia: "Culto da Família",
+  ceia: "Santa Ceia",
+  celebracao: "Celebração",
+  encontro: "Encontro",
+  batismo: "Batismo",
 };
+
+/** Tipos de culto que servem para indicar músicas ("indicada para…"). */
+export const CULTOS_TEMATICOS: TipoCulto[] = ["familia", "ceia", "celebracao", "encontro", "batismo"];
 
 export interface EscalaMembro {
   uid: string;
@@ -170,6 +180,17 @@ export interface MusicaVoto {
   votadoEm: Date;
 }
 
+export type ClassificacaoMusica = "nova" | "antiga" | "remake";
+
+export const CLASSIFICACAO_LABELS: Record<ClassificacaoMusica, string> = {
+  nova: "Nova",
+  antiga: "Antiga",
+  remake: "Remake",
+};
+
+/** Sugestões de estilo musical (o campo aceita outros). */
+export const ESTILOS_SUGERIDOS = ["Adoração", "Celebração", "Contemplação", "Congregacional", "Hino", "Kids", "Pop/Rock"];
+
 export interface LinkExterno {
   titulo: string;
   url: string;
@@ -186,6 +207,12 @@ export interface Musica {
   observacoes?: string;       // observações de arranjo
   vsUrl?: string;             // VS / playback desta música
   links?: LinkExterno[];      // arquivos externos (Drive: versões, arranjos próprios)
+  estilo?: string;            // estilo musical (Adoração, Celebração, Hino...)
+  medley?: boolean;           // é um medley (várias músicas emendadas)
+  classificacao?: ClassificacaoMusica; // nova / antiga / remake
+  novaDesde?: string;         // data ISO em que foi marcada como Nova (vira Antiga após o prazo)
+  originalId?: string;        // remake → música original
+  cultos?: TipoCulto[];       // indicada para estes tipos de culto
   letra?: string;
   cifraUrl?: string;
   youtubeUrl?: string;
@@ -304,7 +331,13 @@ export interface RepertorioEquipe {
 export interface ConfigRepertorio {
   /** true = líderes podem cadastrar músicas já aprovadas (carga inicial do repertório) */
   liberacaoDireta: boolean;
+  /** meses até uma música "Nova" passar a ser "Antiga" */
+  mesesNova: number;
+  /** avisar no setlist quando a música foi tocada há menos dias que isto */
+  diasRepeticao: number;
 }
+
+export const CONFIG_REPERTORIO_PADRAO: ConfigRepertorio = { liberacaoDireta: false, mesesNova: 6, diasRepeticao: 30 };
 
 // ── PALETAS DE CORES (modelos salvos) ─────────────────────────────────────────
 export interface PaletaModelo {

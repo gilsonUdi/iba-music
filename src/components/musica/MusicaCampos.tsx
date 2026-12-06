@@ -3,7 +3,11 @@
 import { useState } from "react";
 import { ExternalLink, FileText, Headphones, Link2, Plus, Search, X, Youtube } from "lucide-react";
 import PlataformaSearch from "@/components/PlataformaSearch";
-import { formatarDuracao, lerDuracao, type LinkExterno, type Musica, type TomMusical } from "@/lib/types";
+import {
+  formatarDuracao, lerDuracao, CLASSIFICACAO_LABELS, CULTO_LABELS, CULTOS_TEMATICOS, ESTILOS_SUGERIDOS,
+  type ClassificacaoMusica, type LinkExterno, type Musica, type TomMusical,
+} from "@/lib/types";
+import clsx from "clsx";
 
 export const TONS: TomMusical[] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
@@ -13,6 +17,7 @@ export type MusicaForm = Partial<Omit<Musica, "id" | "createdAt">>;
 export const CAMPOS_EDITAVEIS = [
   "titulo", "artista", "tom", "tomOriginal", "bpm", "duracaoSeg", "observacoes",
   "youtubeUrl", "spotifyUrl", "deezerUrl", "cifraUrl", "vsUrl", "links", "tags", "letra",
+  "estilo", "medley", "classificacao", "novaDesde", "originalId", "cultos",
 ] as const;
 
 export function camposEditaveis(form: MusicaForm): MusicaForm {
@@ -26,9 +31,13 @@ export function camposEditaveis(form: MusicaForm): MusicaForm {
 export default function MusicaCampos({
   form,
   setForm,
+  musicas = [],
+  idAtual,
 }: {
   form: MusicaForm;
   setForm: (fn: (f: MusicaForm) => MusicaForm) => void;
+  musicas?: Musica[];   // para escolher a versão original de um remake
+  idAtual?: string;     // a própria música (fica fora da lista de originais)
 }) {
   const [duracaoTxt, setDuracaoTxt] = useState(formatarDuracao(form.duracaoSeg));
   const busca = [form.titulo, form.artista].filter(Boolean).join(" ");
@@ -88,6 +97,74 @@ export default function MusicaCampos({
             inputMode="numeric"
           />
         </div>
+      </div>
+
+      {/* Classificação e organização */}
+      <div className="grid sm:grid-cols-2 gap-3">
+        <div>
+          <label className="label">Estilo musical</label>
+          <input value={form.estilo ?? ""} onChange={e => set("estilo", e.target.value)} list="estilos-musica"
+            className="input" placeholder="Ex.: Adoração, Celebração, Hino" />
+          <datalist id="estilos-musica">
+            {ESTILOS_SUGERIDOS.map(e => <option key={e} value={e} />)}
+          </datalist>
+        </div>
+        <label className="flex items-center gap-3 rounded-xl border border-white/10 px-3 py-2.5 cursor-pointer sm:mt-7 h-fit">
+          <input type="checkbox" checked={!!form.medley} onChange={e => set("medley", e.target.checked)} className="w-4 h-4 accent-primary-500" />
+          <span className="text-sm text-gray-800">É um <strong>medley</strong> (várias músicas emendadas)</span>
+        </label>
+      </div>
+
+      <div>
+        <label className="label">Classificação</label>
+        <div className="flex flex-wrap gap-2">
+          {([undefined, "nova", "antiga", "remake"] as (ClassificacaoMusica | undefined)[]).map(c => (
+            <button key={c ?? "nenhuma"} type="button"
+              onClick={() => setForm(f => ({
+                ...f,
+                classificacao: c,
+                // ao marcar como Nova, conta o prazo a partir de hoje
+                novaDesde: c === "nova" ? (f.classificacao === "nova" && f.novaDesde ? f.novaDesde : new Date().toISOString().slice(0, 10)) : undefined,
+                originalId: c === "remake" ? f.originalId : undefined,
+              }))}
+              className={clsx("px-3 py-1.5 rounded-full text-sm font-medium transition-colors",
+                form.classificacao === c ? "bg-primary-500 text-white" : "bg-white/5 text-gray-600 hover:bg-white/10")}>
+              {c ? CLASSIFICACAO_LABELS[c] : "Sem classificação"}
+            </button>
+          ))}
+        </div>
+        {form.classificacao === "nova" && (
+          <p className="text-xs text-gray-400 mt-1.5">Vira <strong>Antiga</strong> sozinha depois do prazo definido pelo pastor (padrão: 6 meses).</p>
+        )}
+        {form.classificacao === "remake" && (
+          <div className="mt-2">
+            <label className="text-xs text-gray-500">Versão original</label>
+            <select value={form.originalId ?? ""} onChange={e => set("originalId", e.target.value || undefined)} className="input mt-1">
+              <option value="">Escolha a música original…</option>
+              {musicas.filter(m => m.id !== idAtual && m.ativo !== false)
+                .sort((a, b) => a.titulo.localeCompare(b.titulo, "pt-BR"))
+                .map(m => <option key={m.id} value={m.id}>{m.titulo} — {m.artista}</option>)}
+            </select>
+          </div>
+        )}
+      </div>
+
+      <div>
+        <label className="label">Indicada para</label>
+        <div className="flex flex-wrap gap-2">
+          {CULTOS_TEMATICOS.map(c => {
+            const marcado = form.cultos?.includes(c) ?? false;
+            return (
+              <button key={c} type="button"
+                onClick={() => setForm(f => ({ ...f, cultos: marcado ? (f.cultos ?? []).filter(x => x !== c) : [...(f.cultos ?? []), c] }))}
+                className={clsx("px-3 py-1.5 rounded-full text-xs font-medium transition-colors",
+                  marcado ? "bg-primary-500 text-white" : "bg-white/5 text-gray-600 hover:bg-white/10")}>
+                {CULTO_LABELS[c]}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-xs text-gray-400 mt-1">O setlist sugere estas músicas quando o culto for desse tipo.</p>
       </div>
 
       <div>

@@ -4,17 +4,20 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useRouter } from "next/navigation";
 import {
   X, ChevronLeft, ChevronRight, Minus, Plus, AArrowDown, AArrowUp, Play, Pause, RotateCcw, ListMusic,
-  Expand, Shrink, Columns2, ScanLine, Hand,
+  Expand, Shrink, Columns2, ScanLine, Hand, Mic2,
 } from "lucide-react";
 import clsx from "clsx";
 import { useAuth } from "@/hooks/useAuth";
-import { getCifra, getCifrasDaEquipe, getEscala, getMusica, getMusicas } from "@/lib/firestore";
+import { getCifra, getCifrasDaEquipe, getEquipe, getEscala, getMusica, getMusicas } from "@/lib/firestore";
 import { semelhancaTitulo, semitonsEntre, transporTom } from "@/lib/cifra";
-import { itensDoSetlist, type Cifra, type Musica } from "@/lib/types";
+import { itensDoSetlist, type Cifra, type Equipe, type Musica } from "@/lib/types";
 import CifraVisual from "@/components/cifra/CifraVisual";
 import { Esqueleto } from "@/components/ui/Esqueleto";
+import Sheet from "@/components/ui/Sheet";
+import VozesPainel from "@/components/vozes/VozesPainel";
 
 interface Folha {
+  musicaId?: string;
   reserva?: boolean;
   titulo: string;
   artista?: string;
@@ -54,6 +57,8 @@ export default function EstantePage() {
   const [mostrarLista, setMostrarLista] = useState(false);
   const [telaCheia, setTelaCheia] = useState(false);
   const [dicaPalco, setDicaPalco] = useState(false);
+  const [equipe, setEquipe] = useState<Equipe | null>(null);
+  const [mostrarVozes, setMostrarVozes] = useState(false);
   const corpo = useRef<HTMLDivElement>(null);
   const medida = useRef<HTMLDivElement>(null);
   const toque = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -99,6 +104,7 @@ export default function EstantePage() {
                 return !!mc && !!tituloItem && semelhancaTitulo(mc.titulo, tituloItem) >= 0.92;
               });
             return {
+              musicaId: cifra?.musicaId ?? i.musicaId,
               reserva: !!i.reserva,
               titulo: i.titulo || m?.titulo || "(música)",
               artista: i.artista || m?.artista,
@@ -107,6 +113,7 @@ export default function EstantePage() {
               semitonsIniciais: cifra?.tom && i.tom ? semitonsEntre(cifra.tom, i.tom) : 0,
             };
           });
+          if (escala.equipeId) getEquipe(escala.equipeId).then(setEquipe).catch(() => {});
           setTitulo(escala.equipeName ? `Setlist · ${escala.equipeName}` : "Setlist");
           setFolhas(lista);
           setSemitons(lista.map(f => f.semitonsIniciais));
@@ -115,7 +122,8 @@ export default function EstantePage() {
           if (!m) { setErro("Música não encontrada"); return; }
           const n = Number(q.get("tom") ?? 0) || 0;
           setTitulo(cifra?.equipeName ?? "Estante");
-          setFolhas([{ titulo: m.titulo, artista: m.artista, cifra: cifra ?? undefined, letra: m.letra, semitonsIniciais: n }]);
+          if (equipeId) getEquipe(equipeId).then(setEquipe).catch(() => {});
+          setFolhas([{ musicaId: m.id, titulo: m.titulo, artista: m.artista, cifra: cifra ?? undefined, letra: m.letra, semitonsIniciais: n }]);
           setSemitons([n]);
         } else {
           setErro("Abra a estante a partir de uma escala ou de uma música.");
@@ -214,6 +222,9 @@ export default function EstantePage() {
   // Teclado e pedal (setas trocam de música; PageUp/PageDown rolam a tela)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Com o painel de vozes aberto (ou digitando), as teclas são do painel
+      const alvo = e.target as HTMLElement | null;
+      if (mostrarVozes || alvo?.closest("input, textarea, select, audio")) return;
       if (e.key === "ArrowRight") ir(1);
       else if (e.key === "ArrowLeft") ir(-1);
       else if (e.key === " ") { e.preventDefault(); setRolando(r => !r); }
@@ -223,7 +234,7 @@ export default function EstantePage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [ir, router, palco]);
+  }, [ir, router, palco, mostrarVozes]);
 
   function mudarTamanho(d: number) {
     mudarPref({ tamanho: Math.min(48, Math.max(12, (tamanhoAjustado ?? pref.tamanho) + d)), ajustar: false });
@@ -400,6 +411,11 @@ export default function EstantePage() {
               <button onClick={() => mudarPref({ colunas: !pref.colunas })} className={clsx(btn, "hidden min-[600px]:inline-flex", pref.colunas && "bg-primary-500 text-white hover:bg-primary-500")} aria-label="Duas colunas">
                 <Columns2 size={18} />
               </button>
+              {equipe && folha?.musicaId && (
+                <button onClick={() => setMostrarVozes(true)} className={btn} aria-label="Vozes" title="Divisão de vozes e áudios">
+                  <Mic2 size={18} />
+                </button>
+              )}
               <button onClick={() => setRolando(r => !r)} className={clsx(btn, rolando && "bg-primary-500 text-white hover:bg-primary-500", "disabled:opacity-30")} aria-label={rolando ? "Pausar rolagem" : "Rolar automaticamente"}>
                 {rolando ? <Pause size={18} /> : <Play size={18} />}
               </button>
@@ -414,6 +430,19 @@ export default function EstantePage() {
             </div>
           )}
         </footer>
+      )}
+
+      {mostrarVozes && equipe && folha?.musicaId && user && (
+        <Sheet aberto onFechar={() => setMostrarVozes(false)} className="sm:max-w-lg">
+          <div className="p-4 space-y-3 max-h-[80vh] overflow-y-auto">
+            <div className="flex items-center gap-2">
+              <Mic2 size={18} className="text-primary-500" />
+              <p className="font-bold text-gray-900 truncate flex-1">Vozes · {folha.titulo}</p>
+              <button onClick={() => setMostrarVozes(false)} className="p-2 rounded-lg hover:bg-white/10" aria-label="Fechar"><X size={18} /></button>
+            </div>
+            <VozesPainel key={folha.musicaId} musicaId={folha.musicaId} equipes={[equipe]} user={user} compacto />
+          </div>
+        </Sheet>
       )}
     </div>
   );

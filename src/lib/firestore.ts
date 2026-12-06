@@ -9,6 +9,7 @@ import type {
   AppUser, Equipe, Escala, Musica, Notificacao, Igreja,
   PrestacaoPergunta, PrestacaoResposta, PrestacaoControle,
   UserRole, ConfigRepertorio, PaletaModelo, Cifra, Convite, Instrumento, EstadoCivil, TomMusical,
+  Voz, AudioVoz,
 } from "./types";
 import { CONFIG_REPERTORIO_PADRAO } from "./types";
 import { idCifra } from "./types";
@@ -727,4 +728,46 @@ export async function cadastrarPorConvite(dados: CadastroConvite, convite: Convi
   }));
   await updateDoc(doc(db, "equipes", convite.equipeId), { membros: arrayUnion(cred.user.uid) });
   return cred.user.uid;
+}
+
+// ── VOCAL ──────────────────────────────────────────────────────────────────────
+export const idVoz = (musicaId: string, equipeId: string) => `${musicaId}__${equipeId}`;
+
+export async function getVoz(musicaId: string, equipeId: string): Promise<Voz | null> {
+  const snap = await getDoc(doc(db, "vozes", idVoz(musicaId, equipeId)));
+  if (!snap.exists()) return null;
+  const d = snap.data();
+  return { ...d, id: snap.id, partes: d.partes ?? [], texto: d.texto ?? "", updatedAt: d.updatedAt ? toDate(d.updatedAt) : new Date(0) } as Voz;
+}
+
+/** Vozes de todas as músicas de uma equipe (para a estante). */
+export async function getVozesDaEquipe(equipeId: string, igrejaId?: string): Promise<Voz[]> {
+  const snap = await getDocs(porIgreja("vozes", igrejaId, where("equipeId", "==", equipeId)));
+  return snap.docs.map(d => ({ ...d.data(), id: d.id, partes: d.data().partes ?? [], texto: d.data().texto ?? "" } as Voz));
+}
+
+export async function salvarVoz(
+  v: Pick<Voz, "musicaId" | "equipeId" | "partes" | "texto"> & Partial<Pick<Voz, "equipeName" | "igrejaId">>,
+  autor: { uid: string; name: string },
+) {
+  await setDoc(doc(db, "vozes", idVoz(v.musicaId, v.equipeId)), {
+    ...clean(v), updatedAt: serverTimestamp(), updatedBy: autor.uid, updatedByName: autor.name,
+  });
+}
+
+export async function getAudiosVoz(musicaId: string, equipeId: string, igrejaId?: string): Promise<AudioVoz[]> {
+  const snap = await getDocs(porIgreja("vozes_audios", igrejaId, where("vozId", "==", idVoz(musicaId, equipeId))));
+  return snap.docs
+    .map(d => ({ ...d.data(), id: d.id, createdAt: toDate(d.data().createdAt) } as AudioVoz))
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+}
+
+export async function salvarAudioVoz(a: Omit<AudioVoz, "id" | "createdAt" | "vozId">) {
+  return addDoc(collection(db, "vozes_audios"), {
+    ...clean(a), vozId: idVoz(a.musicaId, a.equipeId), createdAt: serverTimestamp(),
+  });
+}
+
+export async function excluirAudioVoz(id: string) {
+  await deleteDoc(doc(db, "vozes_audios", id));
 }

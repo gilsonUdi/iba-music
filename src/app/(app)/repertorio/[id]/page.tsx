@@ -20,11 +20,12 @@ import { mensagemErro } from "@/lib/errors";
 import {
   ArrowLeft, Youtube, FileText, Music2, ExternalLink,
   Pencil, Trash2, X, Save, Clock, Tag, Headphones, Search, Disc3,
-  Star, Link2, Timer, RotateCcw, EyeOff, Eye, StickyNote, History,
+  Star, Link2, Timer, RotateCcw, EyeOff, Eye, StickyNote, History, Mic2,
 } from "lucide-react";
 import clsx from "clsx";
 import MusicaCampos, { camposEditaveis, type MusicaForm } from "@/components/musica/MusicaCampos";
 import CifraPainel from "@/components/cifra/CifraPainel";
+import VozesPainel from "@/components/vozes/VozesPainel";
 import MinistrosMusica from "@/components/musica/MinistrosMusica";
 import type { Escala } from "@/lib/types";
 import { getYouTubeId, getSpotifyTrackId, getDeezerTrackId, embedSpotify, embedDeezer } from "@/lib/plataformas";
@@ -57,7 +58,7 @@ function getGoogleDocsEmbedUrl(url: string): string | null {
 /** Fonte de cifra ou VS: o link da própria música ou o arquivo geral da equipe. */
 interface Fonte { id: string; nome: string; url: string; daEquipe: boolean }
 
-type Aba = "youtube" | "ouvir" | "cifra" | "letra" | "vs" | "arquivos";
+type Aba = "youtube" | "ouvir" | "cifra" | "vozes" | "letra" | "vs" | "arquivos";
 
 function BotaoAba({ ativo, tem, cor, onClick, children }: {
   ativo: boolean; tem: boolean; cor: string; onClick: () => void; children: React.ReactNode;
@@ -407,6 +408,7 @@ export default function RepertorioDetalhePage() {
             <BotaoAba ativo={aba === "youtube"} tem={!!videoId} cor="bg-red-500" onClick={() => setAba("youtube")}><Youtube size={14} /> YouTube</BotaoAba>
             <BotaoAba ativo={aba === "ouvir"} tem={!!spotifyId || !!deezerId} cor="bg-green-500" onClick={() => setAba("ouvir")}><Disc3 size={14} /> Ouvir</BotaoAba>
             <BotaoAba ativo={aba === "cifra"} tem={fontesCifra.length > 0 || equipesUsuario.length > 0} cor="bg-primary-500" onClick={() => setAba("cifra")}><FileText size={14} /> Cifra</BotaoAba>
+            <BotaoAba ativo={aba === "vozes"} tem={equipesUsuario.length > 0} cor="bg-pink-500" onClick={() => setAba("vozes")}><Mic2 size={14} /> Vozes</BotaoAba>
             <BotaoAba ativo={aba === "letra"} tem={!!musica.letra} cor="bg-purple-500" onClick={() => setAba("letra")}><Music2 size={14} /> Letra</BotaoAba>
             <BotaoAba ativo={aba === "vs"} tem={fontesVS.length > 0} cor="bg-green-500" onClick={() => setAba("vs")}><Headphones size={14} /> VS</BotaoAba>
             <BotaoAba ativo={aba === "arquivos"} tem={links.length > 0} cor="bg-blue-500" onClick={() => setAba("arquivos")}><Link2 size={14} /> Arquivos</BotaoAba>
@@ -457,6 +459,10 @@ export default function RepertorioDetalhePage() {
                 user={user}
                 linksExternos={fontesCifra.map(f => ({ nome: f.daEquipe ? `Docs da equipe ${f.nome}` : "Link da cifra", url: f.url }))}
               />
+            )}
+
+            {aba === "vozes" && user && (
+              <VozesPainel musicaId={musica.id} equipes={equipesUsuario} user={user} />
             )}
 
             {aba === "letra" && (musica.letra ? (

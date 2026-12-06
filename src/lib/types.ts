@@ -398,3 +398,42 @@ export interface Convite {
   createdBy: string;
   createdAt: Date;
 }
+
+// ── VOCAL (divisão de vozes por música e por equipe) ──────────────────────────
+export interface ParteVoz {
+  nome: string;        // "1ª voz", "Soprano", "Contralto"...
+  cantores?: string;   // quem canta (texto livre)
+}
+
+export interface Voz {
+  id: string;          // `${musicaId}__${equipeId}`
+  musicaId: string;
+  equipeId: string;
+  equipeName?: string;
+  igrejaId?: string;
+  partes: ParteVoz[];
+  texto: string;       // divisão por seção (mesmo formato do mapa: "R: 1ª Ana · 2ª Paula")
+  updatedAt: Date;
+  updatedBy: string;
+  updatedByName?: string;
+}
+
+/** Áudio curto (até 30 s) de uma voz, guardado no próprio banco. */
+export interface AudioVoz {
+  id: string;
+  vozId: string;       // `${musicaId}__${equipeId}`
+  musicaId: string;
+  equipeId: string;
+  igrejaId?: string;
+  parte: string;       // nome da voz ("1ª voz"...)
+  secao?: string;      // trecho ("Refrão", "Ponte"...)
+  audio: string;       // data URL (base64)
+  mime: string;
+  duracaoSeg: number;
+  createdBy: string;
+  createdByName?: string;
+  createdAt: Date;
+}
+
+export const PARTES_PADRAO: ParteVoz[] = [{ nome: "1ª voz" }, { nome: "2ª voz" }, { nome: "3ª voz" }];
+export const LIMITE_AUDIO_SEG = 30;

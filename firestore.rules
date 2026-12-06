@@ -215,7 +215,8 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/equipes/$(equipeId)).data.get("liderId", "") == uid());
     }
     match /cifras/{cifraId} {
-      allow read:   if isMembro() && sameIgreja(resource.data);
+      // documento inexistente (ainda sem cifra/vozes) pode ser consultado
+      allow read:   if isMembro() && (resource == null || sameIgreja(resource.data));
       allow create: if sameIgrejaNew()
         && cifraId == request.resource.data.musicaId + "__" + request.resource.data.equipeId
         && request.resource.data.texto is string
@@ -225,6 +226,41 @@ service cloud.firestore {
         && request.resource.data.equipeId == resource.data.equipeId
         && podeEditarCifra(resource.data.equipeId);
       allow delete: if sameIgreja(resource.data) && podeEditarCifra(resource.data.equipeId);
+    }
+
+    // ───── Vocal: divisão de vozes e áudios curtos (por equipe) ──
+    // Membros da equipe (o vocal), o líder, o diretor e o pastor editam e gravam.
+    function membroDaEquipe(equipeId) {
+      let eq = get(/databases/$(database)/documents/equipes/$(equipeId)).data;
+      return eq.get("membros", []).hasAny([uid()]) || eq.get("liderId", "") == uid();
+    }
+    function podeEditarVoz(equipeId) { return isDiretor() || membroDaEquipe(equipeId); }
+
+    match /vozes/{vozId} {
+      // documento inexistente (ainda sem cifra/vozes) pode ser consultado
+      allow read:   if isMembro() && (resource == null || sameIgreja(resource.data));
+      allow create: if sameIgrejaNew()
+        && vozId == request.resource.data.musicaId + "__" + request.resource.data.equipeId
+        && podeEditarVoz(request.resource.data.equipeId);
+      allow update: if sameIgreja(resource.data) && keepsIgreja()
+        && request.resource.data.musicaId == resource.data.musicaId
+        && request.resource.data.equipeId == resource.data.equipeId
+        && podeEditarVoz(resource.data.equipeId);
+      allow delete: if sameIgreja(resource.data) && (isDiretor() || lideraEquipe(resource.data.equipeId));
+    }
+
+    match /vozes_audios/{audioId} {
+      allow read:   if isMembro() && sameIgreja(resource.data);
+      // Áudio de até ~30 s: limita tamanho (o documento tem no máximo 1 MB) e duração
+      allow create: if sameIgrejaNew()
+        && request.resource.data.createdBy == uid()
+        && request.resource.data.vozId == request.resource.data.musicaId + "__" + request.resource.data.equipeId
+        && request.resource.data.audio is string
+        && request.resource.data.audio.size() < 900000
+        && request.resource.data.duracaoSeg <= 31
+        && podeEditarVoz(request.resource.data.equipeId);
+      allow delete: if sameIgreja(resource.data)
+        && (resource.data.createdBy == uid() || isDiretor() || lideraEquipe(resource.data.equipeId));
     }
 
     // ───── Convites (link de cadastro na equipe) ──────────────────

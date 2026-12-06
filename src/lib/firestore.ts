@@ -8,7 +8,7 @@ import { db } from "./firebase";
 import type {
   AppUser, Equipe, Escala, Musica, Notificacao, Igreja,
   PrestacaoPergunta, PrestacaoResposta, PrestacaoControle,
-  UserRole, ConfigRepertorio, PaletaModelo, Cifra, Convite, Instrumento, EstadoCivil,
+  UserRole, ConfigRepertorio, PaletaModelo, Cifra, Convite, Instrumento, EstadoCivil, TomMusical,
 } from "./types";
 import { CONFIG_REPERTORIO_PADRAO } from "./types";
 import { idCifra } from "./types";
@@ -282,6 +282,13 @@ export async function getMusicasByLider(uid: string, igrejaId?: string): Promise
   const snap = await getDocs(q);
   const all = snap.docs.map(mapMusica);
   return byIgreja(all, igrejaId);
+}
+
+/** Grava (ou apaga, com tom null) o tom em que um ministro canta a música. */
+export async function setTomMinistro(musicaId: string, uid: string, nome: string, tom: TomMusical | null) {
+  await updateDoc(doc(db, "musicas", musicaId), {
+    [`tonsMinistros.${uid}`]: tom ? { nome, tom } : deleteField(),
+  });
 }
 
 /** Pastor devolve uma música para votação (zera os votos). */

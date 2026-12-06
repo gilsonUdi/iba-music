@@ -15,6 +15,7 @@ import CifraVisual from "@/components/cifra/CifraVisual";
 import { Esqueleto } from "@/components/ui/Esqueleto";
 
 interface Folha {
+  reserva?: boolean;
   titulo: string;
   artista?: string;
   cifra?: Cifra;
@@ -98,6 +99,7 @@ export default function EstantePage() {
                 return !!mc && !!tituloItem && semelhancaTitulo(mc.titulo, tituloItem) >= 0.92;
               });
             return {
+              reserva: !!i.reserva,
               titulo: i.titulo || m?.titulo || "(música)",
               artista: i.artista || m?.artista,
               cifra,
@@ -266,7 +268,9 @@ export default function EstantePage() {
           <button onClick={() => router.back()} className={btn} aria-label="Fechar estante"><X size={22} /></button>
           <button onClick={() => total > 1 && setMostrarLista(v => !v)} className="flex-1 min-w-0 text-left px-1">
             <p className="text-[11px] uppercase tracking-widest text-gray-400 truncate">{titulo}{total > 1 && ` · ${atual + 1}/${total}`}</p>
-            <p className="font-bold truncate leading-tight" style={{ fontFamily: "Sora, sans-serif" }}>{folha?.titulo ?? " "}</p>
+            <p className="font-bold truncate leading-tight" style={{ fontFamily: "Sora, sans-serif" }}>
+              {folha?.titulo ?? " "}{folha?.reserva && <span className="ml-1.5 text-[11px] font-semibold text-amber-500 align-middle">RESERVA</span>}
+            </p>
           </button>
           {total > 1 && (
             <button onClick={() => setMostrarLista(v => !v)} className={clsx(btn, mostrarLista && "bg-white/10")} aria-label="Ver setlist">
@@ -290,6 +294,7 @@ export default function EstantePage() {
               className={clsx("w-full text-left px-4 py-3 flex items-center gap-3 text-base", i === atual ? "bg-primary-500/20 text-gray-900" : "text-gray-600 active:bg-white/5")}>
               <span className="w-6 text-right text-gray-400 tabular-nums">{i + 1}</span>
               <span className="flex-1 truncate">{f.titulo}</span>
+              {f.reserva && <span className="text-[11px] text-amber-500">reserva</span>}
               {!f.cifra && <span className="text-[11px] text-amber-500">sem cifra</span>}
             </button>
           ))}

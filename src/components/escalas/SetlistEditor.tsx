@@ -21,8 +21,9 @@ function novoId() {
 }
 
 function ItemOrdenavel({
-  item, indice, musica, onChange, onRemove, aviso,
+  item, indice, musica, onChange, onRemove, aviso, ministro,
 }: {
+  ministro?: { uid: string; nome: string };
   aviso?: string;      // ex.: "tocada há 12 dias" (repetição recente)
   item: SetlistItem;
   indice: number;
@@ -33,12 +34,13 @@ function ItemOrdenavel({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
   const titulo = item.titulo || musica?.titulo || "(música removida)";
   const artista = item.artista || musica?.artista;
+  const tomDoMinistro = ministro ? musica?.tonsMinistros?.[ministro.uid]?.tom : undefined;
   return (
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={clsx("flex items-center gap-2 bg-white rounded-xl px-2 py-2 border",
-        isDragging ? "border-primary-300 shadow-lg z-10 relative" : "border-gray-100")}
+        isDragging ? "border-primary-300 shadow-lg z-10 relative" : item.reserva ? "border-dashed border-amber-300/60" : "border-gray-100")}
     >
       <button type="button" {...attributes} {...listeners}
         className="p-1.5 text-gray-300 hover:text-gray-500 cursor-grab active:cursor-grabbing touch-none" aria-label={`Arrastar ${titulo}`}>
@@ -52,7 +54,16 @@ function ItemOrdenavel({
         </p>
         {artista && <p className="text-xs text-gray-400 truncate">{artista}</p>}
         {aviso && <p className="text-[11px] text-amber-600 font-medium">⚠ {aviso}</p>}
+        {tomDoMinistro && item.tom === tomDoMinistro && (
+          <p className="text-[11px] text-primary-600">Tom de {ministro!.nome.split(" ")[0]}</p>
+        )}
       </div>
+      <button type="button" onClick={() => onChange({ ...item, reserva: !item.reserva })}
+        className={clsx("px-1.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wide shrink-0",
+          item.reserva ? "bg-amber-100 text-amber-700" : "text-gray-300 hover:text-amber-600")}
+        title={item.reserva ? "Música reserva (toque para tirar)" : "Marcar como reserva"} aria-pressed={!!item.reserva}>
+        Res
+      </button>
       <select
         value={item.tom ?? ""}
         onChange={e => onChange({ ...item, tom: e.target.value || undefined })}
@@ -77,7 +88,9 @@ export default function SetlistEditor({
   uso = {},
   diasRepeticao = 30,
   tipoCulto,
+  ministro,
 }: {
+  ministro?: { uid: string; nome: string }; // líder da equipe escalada
   musicas: Musica[];
   itens: SetlistItem[];
   onChange: (itens: SetlistItem[]) => void;
@@ -126,7 +139,8 @@ export default function SetlistEditor({
   ).slice(0, 50);
 
   function adicionarMusica(m: Musica) {
-    onChange([...itens, { id: novoId(), musicaId: m.id, titulo: m.titulo, artista: m.artista }]);
+    const tom = ministro ? m.tonsMinistros?.[ministro.uid]?.tom : undefined;
+    onChange([...itens, { id: novoId(), musicaId: m.id, titulo: m.titulo, artista: m.artista, ...(tom ? { tom } : {}) }]);
     setBusca("");
   }
 
@@ -155,13 +169,35 @@ export default function SetlistEditor({
                   onChange={novo => onChange(itens.map(x => x.id === item.id ? novo : x))}
                   onRemove={() => onChange(itens.filter(x => x.id !== item.id))}
                   aviso={avisoDe(item.musicaId)}
+                  ministro={ministro}
                 />
               ))}
             </div>
           </SortableContext>
         </DndContext>
       )}
-      {itens.length > 1 && <p className="text-[11px] text-gray-400">Arraste pelo ícone ⋮⋮ para mudar a ordem.</p>}
+      {itens.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-400">
+          {itens.length > 1 && <span>Arraste pelo ⋮⋮ para mudar a ordem.</span>}
+          <span><strong className="text-amber-600">RES</strong> = música reserva.</span>
+          {ministro && (() => {
+            const aplicaveis = itens.filter(i => {
+              const t = i.musicaId ? musicas.find(m => m.id === i.musicaId)?.tonsMinistros?.[ministro.uid]?.tom : undefined;
+              return t && t !== i.tom;
+            });
+            if (!aplicaveis.length) return null;
+            return (
+              <button type="button" className="font-semibold text-primary-600 hover:underline"
+                onClick={() => onChange(itens.map(i => {
+                  const t = i.musicaId ? musicas.find(m => m.id === i.musicaId)?.tonsMinistros?.[ministro.uid]?.tom : undefined;
+                  return t ? { ...i, tom: t } : i;
+                }))}>
+                Aplicar tons de {ministro.nome.split(" ")[0]} ({aplicaveis.length})
+              </button>
+            );
+          })()}
+        </div>
+      )}
 
       {/* Sugestões para o tipo de culto */}
       {tipoCulto && CULTOS_TEMATICOS.includes(tipoCulto) && (() => {

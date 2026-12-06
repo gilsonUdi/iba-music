@@ -73,7 +73,7 @@ export function mensagemGrupo(escala: Escala, itens: ItemResolvido[], appUrl: st
   }
   if (itens.length) {
     linhas.push("", "*Setlist*");
-    itens.forEach((i, n) => linhas.push(`${n + 1}. ${i.titulo}${i.tomFinal ? ` (${i.tomFinal})` : ""}`));
+    itens.forEach((i, n) => linhas.push(`${n + 1}. ${i.titulo}${i.tomFinal ? ` (${i.tomFinal})` : ""}${i.reserva ? " — reserva" : ""}`));
   }
   if (nomesCores.length) linhas.push("", `*Roupas:* ${nomesCores.join(", ")}`);
   if (escala.observacoes) linhas.push("", `*Instruções:* ${escala.observacoes}`);

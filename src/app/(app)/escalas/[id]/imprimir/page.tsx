@@ -80,7 +80,7 @@ export default function ImprimirEscalaPage() {
                   <tr key={i.id} className="border-b border-gray-100 align-top">
                     <td className="py-2 pr-2 font-semibold text-gray-500">{n + 1}</td>
                     <td className="py-2 pr-2">
-                      <p className="font-semibold">{i.titulo}</p>
+                      <p className="font-semibold">{i.titulo}{i.reserva && <span className="font-normal text-gray-500"> (reserva)</span>}</p>
                       {i.artista && <p className="text-xs text-gray-500">{i.artista}</p>}
                       {i.musica?.observacoes && <p className="text-xs text-gray-600 mt-0.5 italic">{i.musica.observacoes}</p>}
                     </td>

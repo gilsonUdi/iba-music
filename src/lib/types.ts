@@ -159,6 +159,7 @@ export interface SetlistItem {
   tom?: string;          // tom usado neste culto (sobrepõe o da música)
   link?: string;         // link de referência para músicas avulsas
   observacao?: string;
+  reserva?: boolean;     // música reserva: passa no ensaio, entra se precisar
 }
 
 /** Itens do setlist da escala, convertendo o formato antigo (lista de IDs). */
@@ -179,6 +180,9 @@ export interface MusicaVoto {
   comentario?: string;
   votadoEm: Date;
 }
+
+/** Tom em que um ministro (líder de equipe) canta a música. */
+export interface TomMinistro { nome: string; tom: TomMusical }
 
 export type ClassificacaoMusica = "nova" | "antiga" | "remake";
 
@@ -213,6 +217,7 @@ export interface Musica {
   novaDesde?: string;         // data ISO em que foi marcada como Nova (vira Antiga após o prazo)
   originalId?: string;        // remake → música original
   cultos?: TipoCulto[];       // indicada para estes tipos de culto
+  tonsMinistros?: Record<string, TomMinistro>; // uid do ministro (líder de equipe) → tom em que ele canta
   letra?: string;
   cifraUrl?: string;
   youtubeUrl?: string;

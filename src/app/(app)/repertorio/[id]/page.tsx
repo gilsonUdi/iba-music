@@ -25,6 +25,8 @@ import {
 import clsx from "clsx";
 import MusicaCampos, { camposEditaveis, type MusicaForm } from "@/components/musica/MusicaCampos";
 import CifraPainel from "@/components/cifra/CifraPainel";
+import MinistrosMusica from "@/components/musica/MinistrosMusica";
+import type { Escala } from "@/lib/types";
 import { getYouTubeId, getSpotifyTrackId, getDeezerTrackId, embedSpotify, embedDeezer } from "@/lib/plataformas";
 import { diasSemTocar, textoUltimaVez, usoDasMusicas, type UsoMusica } from "@/lib/estatisticas";
 
@@ -97,6 +99,8 @@ export default function RepertorioDetalhePage() {
   const [uso, setUso] = useState<UsoMusica | undefined>();
   const [favorita, setFavoritaState] = useState(false);
   const [todasMusicas, setTodasMusicas] = useState<Musica[]>([]);
+  const [escalasIgreja, setEscalasIgreja] = useState<Escala[]>([]);
+  const [equipesIgreja, setEquipesIgreja] = useState<Equipe[]>([]);
   const [config, setConfig] = useState<ConfigRepertorio>(CONFIG_REPERTORIO_PADRAO);
   const [loading, setLoading] = useState(true);
   const [aba, setAba] = useState<Aba>("youtube");
@@ -124,6 +128,8 @@ export default function RepertorioDetalhePage() {
         setMusica(m);
         setForm(m);
         setUso(usoDasMusicas(escalas)[m.id]);
+        setEscalasIgreja(escalas);
+        setEquipesIgreja(todasEquipes);
         setFavoritaState(eu?.favoritas?.includes(m.id) ?? false);
         const uid = user!.uid;
         const verTodas = isPastor || user!.roles?.includes("diretor_musical");
@@ -500,6 +506,10 @@ export default function RepertorioDetalhePage() {
             ) : <Vazio icone={<Link2 size={26} className="text-blue-300" />} texto="Nenhum arquivo adicionado"
                   sub="Links do Drive com versões ou arranjos próprios da igreja" acao={btnAdicionar("Adicionar arquivo")} />)}
           </div>
+          {user && (
+            <MinistrosMusica musica={musica} equipes={equipesIgreja} escalas={escalasIgreja} user={user}
+              onAtualizar={tons => setMusica(m => m ? { ...m, tonsMinistros: tons } : m)} />
+          )}
         </>
       )}
     </div>

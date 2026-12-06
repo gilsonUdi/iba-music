@@ -367,6 +367,12 @@ export default function EscalasPage() {
     );
   }
 
+  /** Ministro do culto = líder da equipe escalada. */
+  function ministroDe(eqId?: string) {
+    const eq = equipes.find(e => e.id === eqId);
+    return eq?.liderId ? { uid: eq.liderId, nome: eq.liderName || "Líder" } : undefined;
+  }
+
   /** Uso das músicas nas outras escalas (sem contar a que está sendo editada). */
   function usoOutras(excluirId?: string) {
     return usoDasMusicas(escalas.filter(e => e.id !== excluirId));
@@ -468,6 +474,9 @@ export default function EscalasPage() {
                         <span className="badge bg-primary-50 text-primary-600 flex items-center gap-1">
                           <Users2 size={10} /> {escala.equipeName}
                         </span>
+                      )}
+                      {ministroDe(escala.equipeId) && (
+                        <span className="text-xs text-gray-500">Ministro: <strong className="text-gray-700">{ministroDe(escala.equipeId)!.nome.split(" ")[0]}</strong></span>
                       )}
                       <span className="text-gray-400 text-sm">
                         {format(parseISO(escala.data), "EEEE", { locale: ptBR })}
@@ -573,7 +582,8 @@ export default function EscalasPage() {
                       {editingSetlistId === escala.id ? (
                         <div className="space-y-2">
                           <SetlistEditor musicas={todasMusicas} itens={editSetlist} onChange={setEditSetlist}
-                            uso={usoOutras(escala.id)} diasRepeticao={diasRepeticao} tipoCulto={escala.tipoCulto} />
+                            uso={usoOutras(escala.id)} diasRepeticao={diasRepeticao} tipoCulto={escala.tipoCulto}
+                            ministro={ministroDe(escala.equipeId)} />
                           <div>
                             <label className="label">Instruções gerais da celebração</label>
                             <textarea value={editInstrucoes} onChange={e => setEditInstrucoes(e.target.value)}
@@ -611,6 +621,7 @@ export default function EscalasPage() {
                                 <p className="text-sm font-medium text-gray-800 truncate group-hover:text-primary-700 transition-colors flex items-center gap-1.5">
                                   {!m.musicaId && <PenLine size={11} className="text-amber-500 shrink-0" aria-label="Avulsa" />}
                                   {m.titulo}
+                                  {m.reserva && <span className="badge bg-amber-100 text-amber-700 text-[10px] shrink-0">Reserva</span>}
                                 </p>
                                 <p className="text-xs text-gray-400 truncate">{m.artista}</p>
                               </div>
@@ -853,7 +864,8 @@ export default function EscalasPage() {
             </label>
             <p className="text-xs text-gray-400 mb-2">Do repertório ou avulsas — arraste para ordenar</p>
             <SetlistEditor musicas={todasMusicas} itens={selectedSetlist} onChange={setSelectedSetlist}
-              uso={usoOutras(editando?.id)} diasRepeticao={diasRepeticao} tipoCulto={tipoCulto} />
+              uso={usoOutras(editando?.id)} diasRepeticao={diasRepeticao} tipoCulto={tipoCulto}
+              ministro={ministroDe(equipeId)} />
           </div>
 
           {/* Paleta de cores */}

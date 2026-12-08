@@ -92,7 +92,10 @@ export default function VozesPainel({
 
   async function salvar() {
     if (!equipe) return;
-    const limpas = partes.map(p => ({ nome: p.nome.trim(), cantores: p.cantores?.trim() || undefined })).filter(p => p.nome);
+    // o Firestore não aceita campos undefined dentro da lista
+    const limpas: ParteVoz[] = partes
+      .map(p => (p.cantores?.trim() ? { nome: p.nome.trim(), cantores: p.cantores.trim() } : { nome: p.nome.trim() }))
+      .filter(p => p.nome);
     if (!limpas.length) { toast.error("Informe ao menos uma voz"); return; }
     setSalvando(true);
     try {

@@ -4,7 +4,7 @@ import {
   serverTimestamp, addDoc, Timestamp, arrayUnion, arrayRemove, deleteField, writeBatch,
   type QueryConstraint,
 } from "firebase/firestore";
-import { db } from "./firebase";
+import { auth, db, firebaseConfig } from "./firebase";
 import type {
   AppUser, Equipe, Escala, Musica, Notificacao, Igreja,
   PrestacaoPergunta, PrestacaoResposta, PrestacaoControle,
@@ -762,10 +762,46 @@ export async function getAudiosVoz(musicaId: string, equipeId: string, igrejaId?
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 }
 
-export async function salvarAudioVoz(a: Omit<AudioVoz, "id" | "createdAt" | "vozId">) {
-  return addDoc(collection(db, "vozes_audios"), {
-    ...clean(a), vozId: idVoz(a.musicaId, a.equipeId), createdAt: serverTimestamp(),
-  });
+/** Valor no formato da API REST do Firestore. */
+function valorRest(v: unknown): Record<string, unknown> {
+  if (v instanceof Date) return { timestampValue: v.toISOString() };
+  if (typeof v === "number") return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (typeof v === "boolean") return { booleanValue: v };
+  return { stringValue: String(v) };
+}
+
+/**
+ * Salva o áudio por um POST HTTPS comum (API REST do Firestore, com o token do usuário,
+ * então as regras de segurança valem igual). O canal em tempo real do SDK costuma
+ * travar no celular com documentos grandes (~500 KB) e a promessa nunca termina.
+ */
+export async function salvarAudioVoz(a: Omit<AudioVoz, "id" | "createdAt" | "vozId">): Promise<{ id: string }> {
+  const usuario = auth.currentUser;
+  if (!usuario) throw new Error("Faça login novamente para salvar o áudio.");
+  const token = await usuario.getIdToken();
+  const dados: Record<string, unknown> = { ...clean(a), vozId: idVoz(a.musicaId, a.equipeId), createdAt: new Date() };
+  const fields = Object.fromEntries(Object.entries(dados).map(([k, v]) => [k, valorRest(v)]));
+
+  const controle = new AbortController();
+  const limite = setTimeout(() => controle.abort(), 60_000);
+  try {
+    const resp = await fetch(
+      `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/vozes_audios`,
+      { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ fields }), signal: controle.signal },
+    );
+    if (!resp.ok) {
+      if (resp.status === 403) throw Object.assign(new Error("Você não tem permissão para gravar nesta equipe."), { code: "permission-denied" });
+      if (resp.status === 413 || resp.status === 400) throw new Error("O áudio ficou grande demais. Grave um trecho mais curto.");
+      throw new Error(`Não foi possível salvar o áudio (erro ${resp.status}).`);
+    }
+    const doc = await resp.json() as { name: string };
+    return { id: doc.name.split("/").pop()! };
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw new Error("A conexão está lenta e o áudio não foi enviado. Tente de novo.");
+    throw e;
+  } finally {
+    clearTimeout(limite);
+  }
 }
 
 export async function excluirAudioVoz(id: string) {

@@ -126,7 +126,11 @@ export default function VozesPainel({
       setSecao("");
       toast.success("Áudio salvo!");
     } catch (e) {
-      toast.error(mensagemErro(e, "Erro ao salvar o áudio"));
+      // erros do envio já vêm com mensagem em português; falha de rede vira TypeError
+      const err = e as Error & { code?: string };
+      toast.error(err?.code ? mensagemErro(e, "Erro ao salvar o áudio")
+        : err instanceof TypeError ? "Sem conexão. Verifique sua internet e tente novamente."
+        : err?.message || "Erro ao salvar o áudio");
     } finally {
       setSalvandoAudio(false);
     }

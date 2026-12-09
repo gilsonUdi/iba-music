@@ -57,6 +57,7 @@ export default function ImprimirEscalaPage() {
           <p className="text-xs uppercase tracking-widest text-gray-500">IBA Music · Escala</p>
           <h1 className="text-2xl font-bold mt-1 capitalize">{tituloEscala(escala)}</h1>
           {escala.equipeName && <p className="text-sm text-gray-600 mt-1">Equipe: <strong>{escala.equipeName}</strong></p>}
+          {escala.tecnicoSom && <p className="text-sm text-gray-600">Técnico de som: <strong>{escala.tecnicoSom}</strong></p>}
         </header>
 
         {/* Setlist */}

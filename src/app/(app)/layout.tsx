@@ -6,13 +6,13 @@ import Link from "next/link";
 import Image from "next/image";
 import {
   LayoutDashboard, Users, Calendar, Library,
-  Bell, ClipboardCheck, LogOut, Users2, Building2, LayoutGrid, Guitar,
+  Bell, ClipboardCheck, LogOut, Users2, Building2, LayoutGrid, Guitar, KeyRound,
 } from "lucide-react";
 import clsx from "clsx";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { signOut } from "@/lib/auth";
-import { precisaDadosCelula, primaryRoleLabel } from "@/lib/types";
+import { ehSoComunicacao, precisaDadosCelula, primaryRoleLabel } from "@/lib/types";
 import CompletarCelula from "@/components/celula/CompletarCelula";
 import Sheet from "@/components/ui/Sheet";
 import SeletorIgreja from "@/components/layout/SeletorIgreja";
@@ -22,7 +22,7 @@ const NAV_ITEMS = [
   { href: "/igrejas",     label: "Igrejas",             shortLabel: "Igrejas",    icon: Building2,       roles: ["super_admin"] },
   { href: "/dashboard",   label: "Início",              shortLabel: "Início",     icon: LayoutDashboard, roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
   { href: "/cifras",      label: "Cifras",              shortLabel: "Cifras",     icon: Guitar,          roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
-  { href: "/escalas",     label: "Escalas",             shortLabel: "Escalas",    icon: Calendar,        roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
+  { href: "/escalas",     label: "Escalas",             shortLabel: "Escalas",    icon: Calendar,        roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico", "comunicacao"] },
   { href: "/repertorio",  label: "Repertório",          shortLabel: "Músicas",    icon: Library,         roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
   { href: "/equipes",     label: "Equipes",             shortLabel: "Equipes",    icon: Users2,          roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
   { href: "/membros",     label: "Membros",             shortLabel: "Membros",    icon: Users,           roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe"] },
@@ -51,6 +51,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (!loading && !user) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     if (!loading && user?.senhaTemporaria && pathname !== "/alterar-senha") {
       router.replace("/alterar-senha");
+    }
+    // Comunicação só consulta as escalas (e a própria conta)
+    if (!loading && user && !user.senhaTemporaria && ehSoComunicacao(user.roles)
+      && !["/escalas", "/minha-conta", "/alterar-senha"].some(p => pathname === p || pathname.startsWith(p + "/"))) {
+      router.replace("/escalas");
     }
   }, [user, loading, router, pathname]);
 
@@ -124,13 +129,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="mt-4 pt-4 border-t border-white/5">
-            <div className="flex items-center gap-3 px-3 py-3 rounded-xl mb-1 bg-white/[0.04]">
+            <Link href="/minha-conta" title="Minha conta e senha"
+              className={clsx("flex items-center gap-3 px-3 py-3 rounded-xl mb-1 bg-white/[0.04] hover:bg-white/[0.08] transition-colors", ativo("/minha-conta") && "ring-1 ring-primary-400/50")}>
               <Avatar nome={user.name} />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold text-gray-900 truncate">{user.name}</p>
-                <p className="text-xs truncate text-gray-400">{user.email}</p>
+                <p className="text-xs truncate text-gray-400">Minha conta</p>
               </div>
-            </div>
+              <KeyRound size={15} className="text-gray-400 shrink-0" />
+            </Link>
             <TemaToggle comTexto />
             <button
               onClick={handleSignOut}
@@ -219,6 +226,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 );
               })}
             </div>
+            <Link href="/minha-conta"
+              className="flex items-center justify-center gap-2 w-full px-4 py-3 mb-2 text-sm font-semibold text-gray-700 bg-white/[0.04] hover:bg-white/[0.08] rounded-2xl transition-colors">
+              <KeyRound size={17} className="text-primary-600" /> Minha conta e senha
+            </Link>
             <TemaToggle comTexto className="justify-center mb-2 bg-white/[0.04] rounded-2xl py-3" />
             <button onClick={handleSignOut}
               className="flex items-center justify-center gap-2 w-full px-4 py-3 text-sm font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-2xl transition-colors">

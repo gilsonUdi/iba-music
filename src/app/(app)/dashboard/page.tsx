@@ -12,10 +12,10 @@ import {
 import clsx from "clsx";
 import { useAuth } from "@/hooks/useAuth";
 import {
-  getEscalas, getMusicas, getAllMusicos, getNotificacoes, getPrestacaoControle, confirmarPresenca,
+  getEscalas, getEquipes, getMusicas, getAllMusicos, getNotificacoes, getPrestacaoControle, confirmarPresenca,
 } from "@/lib/firestore";
 import { mensagemErro } from "@/lib/errors";
-import { CULTO_LABELS, escalaPublicada, type Escala, type Musica, type Notificacao } from "@/lib/types";
+import { CULTO_LABELS, escalaPublicada, escalasVisiveis, type Equipe, type Escala, type Musica, type Notificacao } from "@/lib/types";
 import { playlistYoutube, resolverSetlist } from "@/lib/exportar";
 import { PaletaResumo } from "@/components/escalas/PaletaPicker";
 import { Esqueleto } from "@/components/ui/Esqueleto";
@@ -49,13 +49,14 @@ export default function DashboardPage() {
   async function load() {
     if (!user) return;
     try {
-      const [esc, mus, musicos, notifs] = await Promise.all([
+      const [esc, mus, musicos, notifs, eqs] = await Promise.all([
         getEscalas(user.igrejaId),
         getMusicas(),
         isLider ? getAllMusicos(user.igrejaId) : Promise.resolve([]),
         getNotificacoes(user.igrejaId),
+        getEquipes(user.igrejaId).catch(() => [] as Equipe[]),
       ]);
-      setEscalas(esc);
+      setEscalas(escalasVisiveis(esc, user, eqs.filter(e => e.liderId === user.uid).map(e => e.id)));
       setMusicas(mus.filter(m => m.ativo !== false));
       setTotalMusicos(musicos.length);
       setNaoLidas(notifs.filter(n => {

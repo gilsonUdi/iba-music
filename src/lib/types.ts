@@ -1,5 +1,5 @@
 // ── ROLES ─────────────────────────────────────────────────────────────────────
-export type UserRole = "super_admin" | "pastor" | "diretor_musical" | "lider_equipe" | "lider_celula" | "musico";
+export type UserRole = "super_admin" | "pastor" | "diretor_musical" | "lider_equipe" | "lider_celula" | "musico" | "comunicacao";
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   super_admin:     "Super Admin",
@@ -8,6 +8,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   lider_equipe:    "Líder de Equipe",
   lider_celula:    "Líder de Célula",
   musico:          "Músico",
+  comunicacao:     "Comunicação",
 };
 
 /** Helper — verifica se o usuário possui um determinado papel */
@@ -22,6 +23,7 @@ export function primaryRoleLabel(roles: UserRole[]): string {
   if (roles.includes("diretor_musical")) return ROLE_LABELS.diretor_musical;
   if (roles.includes("lider_equipe"))    return ROLE_LABELS.lider_equipe;
   if (roles.includes("lider_celula"))    return ROLE_LABELS.lider_celula;
+  if (roles.includes("comunicacao") && !roles.includes("musico")) return ROLE_LABELS.comunicacao;
   return ROLE_LABELS.musico;
 }
 
@@ -141,6 +143,7 @@ export interface Escala {
   membros: EscalaMembro[];
   confirmacoes?: Record<string, boolean>; // uid → confirmou? (cada membro grava só a sua)
   observacoes?: string;
+  tecnicoSom?: string;   // técnico de som responsável pela escala
   setlist?: string[];    // IDs das músicas do repertório (legado e estatísticas)
   setlistItens?: SetlistItem[]; // setlist ordenado (repertório + avulsas)
   paletaCores?: string[]; // hex das cores de roupa combinadas
@@ -448,4 +451,34 @@ export function precisaDadosCelula(u: Pick<AppUser, "roles" | "liderCelulaNome" 
   if (roles.some(r => r === "super_admin" || r === "pastor" || r === "diretor_musical")) return false;
   if (!roles.some(r => r === "musico" || r === "lider_equipe")) return false;
   return !u.liderCelulaNome?.trim() || !u.liderCelulaTelefone?.trim();
+}
+
+// ── Visibilidade das escalas ───────────────────────────────────────────────────
+/** Perfil só de consulta (equipe de Comunicação): vê escalas publicadas, sem editar. */
+export function ehSoComunicacao(roles: UserRole[] = []): boolean {
+  return roles.includes("comunicacao")
+    && !roles.some(r => ["super_admin", "pastor", "diretor_musical", "lider_equipe", "musico"].includes(r));
+}
+
+/**
+ * Escalas que o usuário enxerga:
+ * - pastor, diretor e super admin: todas;
+ * - comunicação: todas as publicadas;
+ * - líder de equipe: as das equipes que lidera e as em que está escalado;
+ * - músico: só as em que está escalado.
+ */
+export function escalasVisiveis<E extends Pick<Escala, "membros" | "equipeId" | "status">>(
+  escalas: E[],
+  user: Pick<AppUser, "uid" | "roles"> | null | undefined,
+  equipesLideradas: string[] = [],
+): E[] {
+  if (!user) return [];
+  const roles = user.roles ?? [];
+  if (roles.some(r => r === "super_admin" || r === "pastor" || r === "diretor_musical")) return escalas;
+  const lidera = new Set(roles.includes("lider_equipe") ? equipesLideradas : []);
+  const comunicacao = roles.includes("comunicacao");
+  return escalas.filter(e =>
+    e.membros.some(m => m.uid === user.uid)
+    || (!!e.equipeId && lidera.has(e.equipeId))
+    || (comunicacao && escalaPublicada(e)));
 }

@@ -61,11 +61,11 @@ service cloud.firestore {
     function grantableRoles() {
       let r = userRoles();
       return r.hasAny(["super_admin"])
-        ? ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"]
+        ? ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico", "comunicacao"]
         : r.hasAny(["pastor"])
-        ? ["pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"]
+        ? ["pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico", "comunicacao"]
         : r.hasAny(["diretor_musical"])
-        ? ["lider_equipe", "lider_celula", "musico"]
+        ? ["lider_equipe", "lider_celula", "musico", "comunicacao"]
         : r.hasAny(["lider_equipe"])
         ? ["musico"]
         : [];

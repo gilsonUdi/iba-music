@@ -16,7 +16,7 @@ import EscalaAcoes, { AvisarWhatsapp } from "@/components/escalas/EscalaAcoes";
 import { resolverSetlist } from "@/lib/exportar";
 import { mensagemErro } from "@/lib/errors";
 import {
-  CULTO_LABELS, INSTRUMENTO_LABELS, itensDoSetlist, escalaPublicada,
+  CULTO_LABELS, INSTRUMENTO_LABELS, itensDoSetlist, escalaPublicada, escalasVisiveis,
   type Escala, type EscalaMembro, type AppUser, type TipoCulto, type Musica, type Equipe, type Instrumento, type SetlistItem,
 } from "@/lib/types";
 import { format, parseISO } from "date-fns";
@@ -26,7 +26,7 @@ import Sheet from "@/components/ui/Sheet";
 import {
   Calendar, Plus, X, Trash2, CheckCircle2, XCircle, Clock, Pencil,
   ChevronDown, ChevronUp, Music2, ListMusic, Users2, ChevronRight, Shirt, ExternalLink, PenLine,
-  CalendarDays, List as ListIcon, CalendarPlus, Send, Hammer, Save,
+  CalendarDays, List as ListIcon, CalendarPlus, Send, Hammer, Save, Headphones,
 } from "lucide-react";
 
 import clsx from "clsx";
@@ -53,6 +53,7 @@ export default function EscalasPage() {
   const [tipoCulto, setTipoCulto] = useState<TipoCulto>("domingo");
   const [equipeId, setEquipeId] = useState("");
   const [observacoes, setObservacoes] = useState("");
+  const [tecnicoSom, setTecnicoSom] = useState("");
   const [selectedMusicos, setSelectedMusicos] = useState<AppUser[]>([]);
   const [selectedSetlist, setSelectedSetlist] = useState<SetlistItem[]>([]);
   const [selectedPaleta, setSelectedPaleta] = useState<string[]>([]);
@@ -110,6 +111,7 @@ export default function EscalasPage() {
     setTipoCulto("domingo");
     setEquipeId("");
     setObservacoes("");
+    setTecnicoSom("");
     setSelectedMusicos([]);
     setSelectedSetlist([]);
     setSelectedPaleta([]);
@@ -122,6 +124,7 @@ export default function EscalasPage() {
     setTipoCulto(escala.tipoCulto);
     setEquipeId(escala.equipeId ?? "");
     setObservacoes(escala.observacoes ?? "");
+    setTecnicoSom(escala.tecnicoSom ?? "");
     // músicos já escalados (mesmo que não estejam mais na lista de músicos ativos)
     setSelectedMusicos(escala.membros.map(m => todosUsers.find(u => u.uid === m.uid)
       ?? ({ uid: m.uid, name: m.name, instrumento: m.instrumento, roles: ["musico"], email: "", ativo: true, createdAt: new Date() } as AppUser)));
@@ -238,6 +241,7 @@ export default function EscalasPage() {
         equipeName: equipe?.name,
         membros,
         observacoes,
+        tecnicoSom: tecnicoSom.trim(),
         setlistItens: selectedSetlist,
         setlist: selectedSetlist.map(i => i.musicaId).filter((x): x is string => !!x),
         paletaCores: selectedPaleta,
@@ -389,6 +393,12 @@ export default function EscalasPage() {
 
   const canEdit = user?.roles?.includes("pastor") || user?.roles?.includes("diretor_musical") || user?.roles?.includes("lider_equipe");
 
+  // O que cada perfil enxerga (músico: só as escalas em que está; comunicação: as publicadas).
+  // A lista completa continua em `escalas` para checar conflitos de data.
+  const visiveis = escalasVisiveis(escalas, user, equipes.filter(e => e.liderId === user?.uid).map(e => e.id));
+  // Técnicos já usados, para sugerir no campo
+  const tecnicosUsados = Array.from(new Set(escalas.map(e => e.tecnicoSom?.trim()).filter((x): x is string => !!x))).sort();
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -397,7 +407,7 @@ export default function EscalasPage() {
             <Calendar size={24} className="text-primary-500" /> Escalas
           </h1>
           <p className="text-gray-500 mt-1">
-            {escalas.length} escalas{escalas.some(e => !escalaPublicada(e)) && ` · ${escalas.filter(e => !escalaPublicada(e)).length} em elaboração`}
+            {visiveis.length} escala{visiveis.length !== 1 ? "s" : ""}{visiveis.some(e => !escalaPublicada(e)) && ` · ${visiveis.filter(e => !escalaPublicada(e)).length} em elaboração`}
           </p>
         </div>
         {canEdit && (
@@ -428,16 +438,16 @@ export default function EscalasPage() {
       {loading ? (
         <EsqueletoLista />
       ) : visao === "calendario" ? (
-        <CalendarioEscalas mes={mesCal} onMes={setMesCal} escalas={escalas} equipes={equipes}
+        <CalendarioEscalas mes={mesCal} onMes={setMesCal} escalas={visiveis} equipes={equipes}
           podeCriar={!!canEdit} onAbrir={abrirNaLista} onNovaData={d => openNew(d)} />
-      ) : escalas.length === 0 ? (
+      ) : visiveis.length === 0 ? (
         <div className="card p-12 text-center text-gray-400">
           <Calendar size={40} className="mx-auto mb-3 opacity-40" />
-          <p>Nenhuma escala cadastrada</p>
+          <p>{escalas.length ? "Você ainda não está em nenhuma escala" : "Nenhuma escala cadastrada"}</p>
         </div>
       ) : (
         <div className="space-y-3">
-          {escalas.map(escala => {
+          {visiveis.map(escala => {
             const meuStatus = escala.membros.find(m => m.uid === user?.uid);
             const expanded = expandedId === escala.id;
             const confirmados = escala.membros.filter(m => m.confirmado === true).length;
@@ -477,6 +487,9 @@ export default function EscalasPage() {
                       )}
                       {ministroDe(escala.equipeId) && (
                         <span className="text-xs text-gray-500">Ministro: <strong className="text-gray-700">{ministroDe(escala.equipeId)!.nome.split(" ")[0]}</strong></span>
+                      )}
+                      {escala.tecnicoSom && (
+                        <span className="text-xs text-gray-500 flex items-center gap-1"><Headphones size={11} /> Som: <strong className="text-gray-700">{escala.tecnicoSom.split(" ")[0]}</strong></span>
                       )}
                       <span className="text-gray-400 text-sm">
                         {format(parseISO(escala.data), "EEEE", { locale: ptBR })}
@@ -855,6 +868,18 @@ export default function EscalasPage() {
             {selectedMusicos.length > 0 && (
               <p className="text-xs text-gray-500 mt-1">{selectedMusicos.length} selecionado(s)</p>
             )}
+          </div>
+
+          {/* Técnico de som */}
+          <div>
+            <label className="label flex items-center gap-1.5">
+              <Headphones size={14} className="text-primary-500" /> Técnico de som responsável
+            </label>
+            <input value={tecnicoSom} onChange={e => setTecnicoSom(e.target.value)} list="tecnicos-som"
+              className="input" placeholder="Nome do técnico de som" />
+            <datalist id="tecnicos-som">
+              {tecnicosUsados.map(t => <option key={t} value={t} />)}
+            </datalist>
           </div>
 
           {/* Setlist */}

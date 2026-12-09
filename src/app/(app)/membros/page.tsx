@@ -20,9 +20,9 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 
-const ALL_ROLES: UserRole[] = ["pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"];
+const ALL_ROLES: UserRole[] = ["pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico", "comunicacao"];
 // Roles que o Diretor Musical pode atribuir (não pode criar pastor nem outro diretor)
-const ROLES_DIRETOR: UserRole[] = ["lider_equipe", "lider_celula", "musico"];
+const ROLES_DIRETOR: UserRole[] = ["lider_equipe", "lider_celula", "musico", "comunicacao"];
 
 const ROLE_COLORS: Record<UserRole, string> = {
   super_admin:     "bg-orange-100 text-orange-700",
@@ -31,6 +31,7 @@ const ROLE_COLORS: Record<UserRole, string> = {
   lider_equipe:    "bg-blue-100 text-blue-700",
   lider_celula:    "bg-purple-100 text-purple-700",
   musico:          "bg-gray-100 text-gray-600",
+  comunicacao:     "bg-teal-100 text-teal-700",
 };
 
 interface FormData {
@@ -78,6 +79,9 @@ export default function MembrosPage() {
   }, [ehSuperAdmin]);
   const [saving, setSaving] = useState(false);
   const [filterRole, setFilterRole] = useState<string>("todos");
+  const [equipesIgreja, setEquipesIgreja] = useState<Equipe[]>([]);
+  /** Equipes de que o membro faz parte (como músico ou líder). */
+  const equipesDo = (uid: string) => equipesIgreja.filter(e => e.membros?.includes(uid) || e.liderId === uid);
 
   async function loadUsers() {
     setLoading(true);
@@ -87,6 +91,7 @@ export default function MembrosPage() {
         getEquipes(user?.igrejaId),
       ]);
       setUsers(data);
+      setEquipesIgreja(equipes.filter(e => e.ativo !== false));
       // Líder de equipe: descobre qual equipe ele lidera
       if (user?.roles?.includes("lider_equipe") && !user?.roles?.includes("pastor")) {
         const eq = equipes.find(e => e.liderId === user.uid) ?? null;
@@ -342,6 +347,12 @@ export default function MembrosPage() {
                         <span key={i} className="badge text-xs bg-gray-100 text-gray-500">{INSTRUMENTO_LABELS[i]}</span>
                       ))}
                     </div>
+                    {equipesDo(u.uid).length > 0 && (
+                      <p className="text-xs text-gray-500 flex items-center gap-1 flex-wrap">
+                        <Users2 size={12} className="text-primary-500" />
+                        {equipesDo(u.uid).map(e => e.name).join(" · ")}
+                      </p>
+                    )}
                     {nomeLider && (
                       <p className="text-xs text-gray-500 flex items-center gap-1">
                         <UserCheck size={12} className="text-primary-500" /> {nomeLider}{u.celulaNome && ` · ${u.celulaNome}`}
@@ -360,6 +371,7 @@ export default function MembrosPage() {
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Nome</th>
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Cargos</th>
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Instrumento</th>
+                  <th className="text-left px-4 py-3 font-medium text-gray-600">Equipes</th>
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Líder de Célula</th>
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Status</th>
                   {canManage && <th className="px-4 py-3" />}
@@ -408,6 +420,18 @@ export default function MembrosPage() {
                             ))}
                           </div>
                         ) : u.instrumento ? INSTRUMENTO_LABELS[u.instrumento] : "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        {equipesDo(u.uid).length ? (
+                          <div className="flex flex-wrap gap-1">
+                            {equipesDo(u.uid).map(e => (
+                              <span key={e.id} className="badge text-xs bg-primary-50 text-primary-600 whitespace-nowrap"
+                                style={e.cor ? { backgroundColor: `${e.cor}22`, color: e.cor } : undefined}>
+                                {e.name}{e.liderId === u.uid && " ★"}
+                              </span>
+                            ))}
+                          </div>
+                        ) : <span className="text-gray-400">—</span>}
                       </td>
                       <td className="px-4 py-3 text-gray-600">
                         {nomeLider ? (

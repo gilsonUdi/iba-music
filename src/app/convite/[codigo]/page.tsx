@@ -12,6 +12,7 @@ import { signOut } from "@/lib/auth";
 import { getConvite, entrarNaEquipePorConvite, cadastrarPorConvite } from "@/lib/firestore";
 import { mensagemErro } from "@/lib/errors";
 import CamposCelula, { validarCelula } from "@/components/celula/CamposCelula";
+import CadastroApoio from "@/components/convite/CadastroApoio";
 import {
   INSTRUMENTO_LABELS, ESTADO_CIVIL_LABELS,
   type Convite, type Instrumento, type EstadoCivil,
@@ -114,6 +115,8 @@ export default function ConvitePage() {
             <p className="text-sm text-gray-500">Peça um link novo ao líder da sua equipe.</p>
             <Link href="/login" className="btn-secondary inline-flex">Ir para o login</Link>
           </div>
+        ) : convite.tipo === "apoio" ? (
+          <CadastroApoio convite={convite} />
         ) : (
           <div className="card rounded-3xl p-6 sm:p-7 space-y-5">
             <div className="text-center">

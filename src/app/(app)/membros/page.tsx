@@ -15,14 +15,15 @@ import { toast } from "sonner";
 import Sheet from "@/components/ui/Sheet";
 import { mensagemErro } from "@/lib/errors";
 import CamposCelula from "@/components/celula/CamposCelula";
+import LinkApoio from "@/components/convite/LinkApoio";
 import {
   Users, Users2, Plus, Search, Pencil, ToggleLeft, ToggleRight, X, Mail, Phone, UserCheck, Star,
 } from "lucide-react";
 import clsx from "clsx";
 
-const ALL_ROLES: UserRole[] = ["pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico", "comunicacao"];
+const ALL_ROLES: UserRole[] = ["pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico", "comunicacao", "tecnico_som"];
 // Roles que o Diretor Musical pode atribuir (não pode criar pastor nem outro diretor)
-const ROLES_DIRETOR: UserRole[] = ["lider_equipe", "lider_celula", "musico", "comunicacao"];
+const ROLES_DIRETOR: UserRole[] = ["lider_equipe", "lider_celula", "musico", "comunicacao", "tecnico_som"];
 
 const ROLE_COLORS: Record<UserRole, string> = {
   super_admin:     "bg-orange-100 text-orange-700",
@@ -32,6 +33,7 @@ const ROLE_COLORS: Record<UserRole, string> = {
   lider_celula:    "bg-purple-100 text-purple-700",
   musico:          "bg-gray-100 text-gray-600",
   comunicacao:     "bg-teal-100 text-teal-700",
+  tecnico_som:     "bg-cyan-100 text-cyan-700",
 };
 
 interface FormData {
@@ -276,11 +278,16 @@ export default function MembrosPage() {
             )}
           </p>
         </div>
-        {canManage && (
-          <button onClick={openNew} className="btn-primary flex items-center gap-2">
-            <Plus size={16} /> Novo Membro
-          </button>
-        )}
+        <div className="flex gap-2 flex-wrap">
+          {(isPastor || isDiretor) && user?.igrejaId && (
+            <LinkApoio igrejaId={user.igrejaId} uid={user.uid} />
+          )}
+          {canManage && (
+            <button onClick={openNew} className="btn-primary flex items-center gap-2">
+              <Plus size={16} /> Novo Membro
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Filtros */}

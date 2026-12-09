@@ -61,11 +61,11 @@ service cloud.firestore {
     function grantableRoles() {
       let r = userRoles();
       return r.hasAny(["super_admin"])
-        ? ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico", "comunicacao"]
+        ? ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico", "comunicacao", "tecnico_som"]
         : r.hasAny(["pastor"])
-        ? ["pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico", "comunicacao"]
+        ? ["pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico", "comunicacao", "tecnico_som"]
         : r.hasAny(["diretor_musical"])
-        ? ["lider_equipe", "lider_celula", "musico", "comunicacao"]
+        ? ["lider_equipe", "lider_celula", "musico", "comunicacao", "tecnico_som"]
         : r.hasAny(["lider_equipe"])
         ? ["musico"]
         : [];
@@ -104,10 +104,16 @@ service cloud.firestore {
         || resource.data.get("role", "") in ["pastor", "diretor_musical"]
       );
 
-      // Cadastro pelo link de convite: a própria pessoa, só como músico, na igreja do convite
+      // Cadastro pelo link de convite, na igreja do convite:
+      // link de equipe → só como músico; link de apoio → só Comunicação ou Técnico de Som
       allow create: if isAuth() && uid() == userId
-        && request.resource.data.roles == ["musico"]
         && conviteValido(request.resource.data.get("convite", null))
+        && (
+          (request.resource.data.roles == ["musico"]
+            && get(conviteDoc(request.resource.data.convite)).data.get("tipo", "equipe") != "apoio")
+          || ((request.resource.data.roles == ["comunicacao"] || request.resource.data.roles == ["tecnico_som"])
+            && get(conviteDoc(request.resource.data.convite)).data.get("tipo", "equipe") == "apoio")
+        )
         && request.resource.data.get("igrejaId", null) == get(conviteDoc(request.resource.data.convite)).data.get("igrejaId", null)
         && request.resource.data.get("ativo", false) == true
         && !request.resource.data.keys().hasAny(["liderUid", "senhaTemporaria"]);
@@ -177,6 +183,30 @@ service cloud.firestore {
           && request.resource.data.confirmacoes.diff(resource.data.get("confirmacoes", {}))
                .affectedKeys().hasOnly([uid()])
           && request.resource.data.confirmacoes[uid()] is bool
+        )
+        // Técnico de som assume uma escala livre, ou deixa a que é dele
+        || (
+          userRoles().hasAny(["tecnico_som"])
+          && changed().hasOnly(["tecnicoSom", "tecnicoSomUid"])
+          && (
+            (resource.data.get("tecnicoSomUid", "") == "" && resource.data.get("tecnicoSom", "") == ""
+              && request.resource.data.tecnicoSomUid == uid()
+              && request.resource.data.tecnicoSom is string && request.resource.data.tecnicoSom.size() < 80)
+            || (resource.data.get("tecnicoSomUid", "") == uid()
+              && request.resource.data.tecnicoSomUid == "" && request.resource.data.tecnicoSom == "")
+          )
+        )
+        // Comunicação: mesma lógica
+        || (
+          userRoles().hasAny(["comunicacao"])
+          && changed().hasOnly(["comunicacao", "comunicacaoUid"])
+          && (
+            (resource.data.get("comunicacaoUid", "") == "" && resource.data.get("comunicacao", "") == ""
+              && request.resource.data.comunicacaoUid == uid()
+              && request.resource.data.comunicacao is string && request.resource.data.comunicacao.size() < 80)
+            || (resource.data.get("comunicacaoUid", "") == uid()
+              && request.resource.data.comunicacaoUid == "" && request.resource.data.comunicacao == "")
+          )
         )
       );
       allow delete: if isLiderEquipe() && sameIgreja(resource.data);
@@ -277,7 +307,8 @@ service cloud.firestore {
     // ───── Configurações gerais ───────────────────────────────────
     match /configuracoes/{configId} {
       allow read:  if isMembro();
-      allow write: if isPastor();
+      // apoio_{igreja}: ponteiro do link de cadastro da Comunicação/Som (diretor também gera)
+      allow write: if isPastor() || (isDiretor() && configId.matches("apoio_.*"));
     }
 
     // ───── Modelos de paleta de cores ─────────────────────────────

@@ -683,6 +683,58 @@ export async function renovarConvite(equipe: Equipe, uid: string): Promise<strin
   return codigo;
 }
 
+/**
+ * Link de cadastro da Comunicação e do Técnico de Som (sem equipe), um por igreja.
+ * O código ativo fica em configuracoes/apoio_{igrejaId}. renovar=true gera outro e desativa o anterior.
+ */
+export async function obterConviteApoio(igrejaId: string, uid: string, renovar = false): Promise<string> {
+  const ref = doc(db, "configuracoes", `apoio_${igrejaId}`);
+  const snap = await getDoc(ref);
+  const atual: string | undefined = snap.exists() ? snap.data().conviteId : undefined;
+  if (atual && !renovar) return atual;
+  const codigo = novoCodigo();
+  await setDoc(doc(db, "convites", codigo), {
+    tipo: "apoio", equipeId: "", equipeName: "Comunicação e Som", igrejaId,
+    ativo: true, createdBy: uid, createdAt: serverTimestamp(),
+  });
+  if (atual) await updateDoc(doc(db, "convites", atual), { ativo: false }).catch(() => {});
+  await setDoc(ref, { conviteId: codigo, igrejaId });
+  return codigo;
+}
+
+/** Cadastro pelo link de apoio: a pessoa escolhe Comunicação ou Técnico de Som. */
+export async function cadastrarApoioPorConvite(
+  dados: { nome: string; email: string; senha: string; telefone?: string },
+  papel: "comunicacao" | "tecnico_som",
+  convite: Convite,
+) {
+  const { createUserWithEmailAndPassword, updateProfile } = await import("firebase/auth");
+  const { auth } = await import("./firebase");
+  const cred = await createUserWithEmailAndPassword(auth, dados.email.trim(), dados.senha);
+  await updateProfile(cred.user, { displayName: dados.nome.trim() }).catch(() => {});
+  await setDoc(doc(db, "users", cred.user.uid), clean({
+    email: dados.email.trim(),
+    name: dados.nome.trim(),
+    roles: [papel],
+    igrejaId: convite.igrejaId,
+    telefone: dados.telefone?.trim() || undefined,
+    convite: convite.id,
+    ativo: true,
+    createdAt: serverTimestamp(),
+  }));
+  return cred.user.uid;
+}
+
+/** Técnico de som / comunicação assume (ou deixa) a escala. */
+export async function assumirApoioNaEscala(
+  escalaId: string, funcao: "som" | "comunicacao", pessoa: { uid: string; name: string } | null,
+) {
+  const dados = funcao === "som"
+    ? { tecnicoSom: pessoa?.name ?? "", tecnicoSomUid: pessoa?.uid ?? "" }
+    : { comunicacao: pessoa?.name ?? "", comunicacaoUid: pessoa?.uid ?? "" };
+  await updateDoc(doc(db, "escalas", escalaId), dados);
+}
+
 /** Usuário logado entra na equipe do convite. */
 export async function entrarNaEquipePorConvite(uid: string, convite: Convite) {
   await updateDoc(doc(db, "users", uid), { convite: convite.id });

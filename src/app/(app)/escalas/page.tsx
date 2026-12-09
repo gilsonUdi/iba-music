@@ -5,7 +5,7 @@ import { corVisivel } from "@/lib/cores";
 import { EsqueletoLista } from "@/components/ui/Esqueleto";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
-import { getEscalas, createEscala, updateEscala, deleteEscala, getEquipes, getMusicas, confirmarPresenca, publicarEscala, getConfigRepertorio } from "@/lib/firestore";
+import { getEscalas, createEscala, updateEscala, deleteEscala, getEquipes, getMusicas, confirmarPresenca, publicarEscala, getConfigRepertorio, getAllUsers, assumirApoioNaEscala } from "@/lib/firestore";
 import { usoDasMusicas } from "@/lib/estatisticas";
 import CalendarioEscalas from "@/components/escalas/CalendarioEscalas";
 import PlanejarDatas from "@/components/escalas/PlanejarDatas";
@@ -26,7 +26,7 @@ import Sheet from "@/components/ui/Sheet";
 import {
   Calendar, Plus, X, Trash2, CheckCircle2, XCircle, Clock, Pencil,
   ChevronDown, ChevronUp, Music2, ListMusic, Users2, ChevronRight, Shirt, ExternalLink, PenLine,
-  CalendarDays, List as ListIcon, CalendarPlus, Send, Hammer, Save, Headphones,
+  CalendarDays, List as ListIcon, CalendarPlus, Send, Hammer, Save, Headphones, Megaphone, LogOut as Sair,
 } from "lucide-react";
 
 import clsx from "clsx";
@@ -54,6 +54,9 @@ export default function EscalasPage() {
   const [equipeId, setEquipeId] = useState("");
   const [observacoes, setObservacoes] = useState("");
   const [tecnicoSom, setTecnicoSom] = useState("");
+  const [comunicacao, setComunicacao] = useState("");
+  const [apoioUsers, setApoioUsers] = useState<AppUser[]>([]);
+  const [assumindo, setAssumindo] = useState<string | null>(null);
   const [selectedMusicos, setSelectedMusicos] = useState<AppUser[]>([]);
   const [selectedSetlist, setSelectedSetlist] = useState<SetlistItem[]>([]);
   const [selectedPaleta, setSelectedPaleta] = useState<string[]>([]);
@@ -112,6 +115,7 @@ export default function EscalasPage() {
     setEquipeId("");
     setObservacoes("");
     setTecnicoSom("");
+    setComunicacao("");
     setSelectedMusicos([]);
     setSelectedSetlist([]);
     setSelectedPaleta([]);
@@ -125,6 +129,7 @@ export default function EscalasPage() {
     setEquipeId(escala.equipeId ?? "");
     setObservacoes(escala.observacoes ?? "");
     setTecnicoSom(escala.tecnicoSom ?? "");
+    setComunicacao(escala.comunicacao ?? "");
     // músicos já escalados (mesmo que não estejam mais na lista de músicos ativos)
     setSelectedMusicos(escala.membros.map(m => todosUsers.find(u => u.uid === m.uid)
       ?? ({ uid: m.uid, name: m.name, instrumento: m.instrumento, roles: ["musico"], email: "", ativo: true, createdAt: new Date() } as AppUser)));
@@ -184,6 +189,10 @@ export default function EscalasPage() {
     import("@/lib/firestore").then(({ getAllMusicos }) => {
       getAllMusicos(user?.igrejaId).then(setTodosUsers);
     });
+    // Contas de técnico de som e comunicação (sugestões no formulário)
+    if (user?.roles?.some(r => ["super_admin", "pastor", "diretor_musical", "lider_equipe"].includes(r))) {
+      getAllUsers(user?.igrejaId).then(us => setApoioUsers(us.filter(u => u.ativo !== false && u.roles.some(r => r === "tecnico_som" || r === "comunicacao")))).catch(() => {});
+    }
   }, []);
 
   /** O que falta para publicar (vazio = pode publicar). */
@@ -242,6 +251,9 @@ export default function EscalasPage() {
         membros,
         observacoes,
         tecnicoSom: tecnicoSom.trim(),
+        tecnicoSomUid: uidApoio(tecnicoSom, "tecnico_som", editando?.tecnicoSom, editando?.tecnicoSomUid),
+        comunicacao: comunicacao.trim(),
+        comunicacaoUid: uidApoio(comunicacao, "comunicacao", editando?.comunicacao, editando?.comunicacaoUid),
         setlistItens: selectedSetlist,
         setlist: selectedSetlist.map(i => i.musicaId).filter((x): x is string => !!x),
         paletaCores: selectedPaleta,
@@ -396,8 +408,38 @@ export default function EscalasPage() {
   // O que cada perfil enxerga (músico: só as escalas em que está; comunicação: as publicadas).
   // A lista completa continua em `escalas` para checar conflitos de data.
   const visiveis = escalasVisiveis(escalas, user, equipes.filter(e => e.liderId === user?.uid).map(e => e.id));
-  // Técnicos já usados, para sugerir no campo
-  const tecnicosUsados = Array.from(new Set(escalas.map(e => e.tecnicoSom?.trim()).filter((x): x is string => !!x))).sort();
+  // Sugestões: quem tem conta de técnico/comunicação + nomes já usados
+  const sugestoes = (papel: "tecnico_som" | "comunicacao", usados: (string | undefined)[]) =>
+    Array.from(new Set([...apoioUsers.filter(u => u.roles.includes(papel)).map(u => u.name), ...usados.map(x => x?.trim())]
+      .filter((x): x is string => !!x))).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const tecnicosUsados = sugestoes("tecnico_som", escalas.map(e => e.tecnicoSom));
+  const comunicacaoUsados = sugestoes("comunicacao", escalas.map(e => e.comunicacao));
+
+  /** Liga o nome digitado à conta da pessoa (se houver), mantendo o vínculo quando o nome não mudou. */
+  function uidApoio(nome: string, papel: "tecnico_som" | "comunicacao", nomeAntes?: string, uidAntes?: string) {
+    const n = nome.trim();
+    if (!n) return "";
+    if (n === (nomeAntes ?? "").trim() && uidAntes) return uidAntes;
+    return apoioUsers.find(u => u.roles.includes(papel) && u.name.trim().toLowerCase() === n.toLowerCase())?.uid ?? "";
+  }
+
+  const souTecnico = !!user?.roles?.includes("tecnico_som");
+  const souComunicacao = !!user?.roles?.includes("comunicacao");
+
+  /** Técnico de som / comunicação assume ou deixa a escala. */
+  async function assumir(escala: Escala, funcao: "som" | "comunicacao", entrar: boolean) {
+    if (!user) return;
+    setAssumindo(`${escala.id}-${funcao}`);
+    try {
+      await assumirApoioNaEscala(escala.id, funcao, entrar ? { uid: user.uid, name: user.name } : null);
+      toast.success(entrar ? "Você está nesta escala!" : "Você saiu desta escala");
+      await load();
+    } catch (e) {
+      toast.error(mensagemErro(e, entrar ? "Outra pessoa já assumiu esta função" : "Não foi possível sair"));
+    } finally {
+      setAssumindo(null);
+    }
+  }
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -491,6 +533,9 @@ export default function EscalasPage() {
                       {escala.tecnicoSom && (
                         <span className="text-xs text-gray-500 flex items-center gap-1"><Headphones size={11} /> Som: <strong className="text-gray-700">{escala.tecnicoSom.split(" ")[0]}</strong></span>
                       )}
+                      {escala.comunicacao && (
+                        <span className="text-xs text-gray-500 flex items-center gap-1"><Megaphone size={11} /> Comunicação: <strong className="text-gray-700">{escala.comunicacao.split(" ")[0]}</strong></span>
+                      )}
                       <span className="text-gray-400 text-sm">
                         {format(parseISO(escala.data), "EEEE", { locale: ptBR })}
                       </span>
@@ -564,6 +609,38 @@ export default function EscalasPage() {
                       </div>
                     )}
                     <EscalaAcoes escala={escala} itens={setlistMusicas} />
+
+                    {/* Apoio: técnico de som e comunicação */}
+                    {(souTecnico || souComunicacao || escala.tecnicoSom || escala.comunicacao) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {([
+                          { funcao: "som" as const, titulo: "Técnico de som", nome: escala.tecnicoSom, uid: escala.tecnicoSomUid, posso: souTecnico, Icone: Headphones },
+                          { funcao: "comunicacao" as const, titulo: "Comunicação", nome: escala.comunicacao, uid: escala.comunicacaoUid, posso: souComunicacao, Icone: Megaphone },
+                        ]).filter(f => f.posso || f.nome).map(f => {
+                          const meu = f.uid === user?.uid;
+                          const ocupando = assumindo === `${escala.id}-${f.funcao}`;
+                          return (
+                            <div key={f.funcao} className={clsx("rounded-2xl border p-3 flex items-center gap-3", meu ? "border-primary-300 bg-primary-50" : "border-white/10 bg-white/[0.03]")}>
+                              <f.Icone size={18} className="text-primary-500 shrink-0" />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">{f.titulo}</p>
+                                <p className="text-sm font-medium text-gray-800 truncate">{f.nome || "Ninguém ainda"}</p>
+                              </div>
+                              {f.posso && publicada && !f.nome && (
+                                <button onClick={() => assumir(escala, f.funcao, true)} disabled={ocupando} className="btn-primary text-xs py-1.5 px-3 shrink-0">
+                                  {ocupando ? "…" : "Assumir"}
+                                </button>
+                              )}
+                              {f.posso && meu && (
+                                <button onClick={() => assumir(escala, f.funcao, false)} disabled={ocupando} className="text-xs text-gray-500 hover:text-red-500 flex items-center gap-1 shrink-0">
+                                  <Sair size={12} /> Sair
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
 
                     {escala.observacoes && editingSetlistId !== escala.id && (
                       <div className="text-sm text-gray-600 border-l-2 border-primary-200 pl-3">
@@ -880,6 +957,19 @@ export default function EscalasPage() {
             <datalist id="tecnicos-som">
               {tecnicosUsados.map(t => <option key={t} value={t} />)}
             </datalist>
+          </div>
+
+          {/* Comunicação */}
+          <div>
+            <label className="label flex items-center gap-1.5">
+              <Megaphone size={14} className="text-primary-500" /> Comunicação responsável
+            </label>
+            <input value={comunicacao} onChange={e => setComunicacao(e.target.value)} list="comunicacao-escala"
+              className="input" placeholder="Nome de quem cuida da comunicação" />
+            <datalist id="comunicacao-escala">
+              {comunicacaoUsados.map(t => <option key={t} value={t} />)}
+            </datalist>
+            <p className="text-xs text-gray-400 mt-1">Ou deixe em branco: quem é da Comunicação ou do Som pode assumir a escala publicada pelo app.</p>
           </div>
 
           {/* Setlist */}

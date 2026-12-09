@@ -68,6 +68,7 @@ export function mensagemGrupo(escala: Escala, itens: ItemResolvido[], appUrl: st
   const linhas = [`*${tituloEscala(escala)}*`];
   if (escala.equipeName) linhas.push(`Equipe: ${escala.equipeName}`);
   if (escala.tecnicoSom) linhas.push(`Técnico de som: ${escala.tecnicoSom}`);
+  if (escala.comunicacao) linhas.push(`Comunicação: ${escala.comunicacao}`);
   if (escala.membros.length) {
     linhas.push("", "*Escalados*");
     escala.membros.forEach(m => linhas.push(`• ${m.name}`));

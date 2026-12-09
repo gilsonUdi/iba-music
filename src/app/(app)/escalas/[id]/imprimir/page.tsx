@@ -58,6 +58,7 @@ export default function ImprimirEscalaPage() {
           <h1 className="text-2xl font-bold mt-1 capitalize">{tituloEscala(escala)}</h1>
           {escala.equipeName && <p className="text-sm text-gray-600 mt-1">Equipe: <strong>{escala.equipeName}</strong></p>}
           {escala.tecnicoSom && <p className="text-sm text-gray-600">Técnico de som: <strong>{escala.tecnicoSom}</strong></p>}
+          {escala.comunicacao && <p className="text-sm text-gray-600">Comunicação: <strong>{escala.comunicacao}</strong></p>}
         </header>
 
         {/* Setlist */}

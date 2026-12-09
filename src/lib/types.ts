@@ -1,5 +1,5 @@
 // ── ROLES ─────────────────────────────────────────────────────────────────────
-export type UserRole = "super_admin" | "pastor" | "diretor_musical" | "lider_equipe" | "lider_celula" | "musico" | "comunicacao";
+export type UserRole = "super_admin" | "pastor" | "diretor_musical" | "lider_equipe" | "lider_celula" | "musico" | "comunicacao" | "tecnico_som";
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   super_admin:     "Super Admin",
@@ -9,6 +9,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   lider_celula:    "Líder de Célula",
   musico:          "Músico",
   comunicacao:     "Comunicação",
+  tecnico_som:     "Técnico de Som",
 };
 
 /** Helper — verifica se o usuário possui um determinado papel */
@@ -24,6 +25,7 @@ export function primaryRoleLabel(roles: UserRole[]): string {
   if (roles.includes("lider_equipe"))    return ROLE_LABELS.lider_equipe;
   if (roles.includes("lider_celula"))    return ROLE_LABELS.lider_celula;
   if (roles.includes("comunicacao") && !roles.includes("musico")) return ROLE_LABELS.comunicacao;
+  if (roles.includes("tecnico_som") && !roles.includes("musico")) return ROLE_LABELS.tecnico_som;
   return ROLE_LABELS.musico;
 }
 
@@ -144,6 +146,9 @@ export interface Escala {
   confirmacoes?: Record<string, boolean>; // uid → confirmou? (cada membro grava só a sua)
   observacoes?: string;
   tecnicoSom?: string;   // técnico de som responsável pela escala
+  tecnicoSomUid?: string; // quando o técnico tem conta (ele mesmo assumiu ou foi escolhido)
+  comunicacao?: string;  // responsável da comunicação na escala
+  comunicacaoUid?: string;
   setlist?: string[];    // IDs das músicas do repertório (legado e estatísticas)
   setlistItens?: SetlistItem[]; // setlist ordenado (repertório + avulsas)
   paletaCores?: string[]; // hex das cores de roupa combinadas
@@ -395,6 +400,7 @@ export const idCifra = (musicaId: string, equipeId: string) => `${musicaId}__${e
 // ── CONVITES (link para o músico se cadastrar direto na equipe) ───────────────
 export interface Convite {
   id: string;          // código aleatório que vai no link
+  tipo?: "equipe" | "apoio"; // apoio = cadastro de Comunicação e Técnico de Som (sem equipe)
   equipeId: string;
   equipeName: string;
   igrejaId?: string;
@@ -454,20 +460,22 @@ export function precisaDadosCelula(u: Pick<AppUser, "roles" | "liderCelulaNome" 
 }
 
 // ── Visibilidade das escalas ───────────────────────────────────────────────────
-/** Perfil só de consulta (equipe de Comunicação): vê escalas publicadas, sem editar. */
-export function ehSoComunicacao(roles: UserRole[] = []): boolean {
-  return roles.includes("comunicacao")
+export const PAPEIS_APOIO: UserRole[] = ["comunicacao", "tecnico_som"];
+
+/** Perfil de apoio (Comunicação / Técnico de Som): só as escalas publicadas, sem editar. */
+export function ehSoApoio(roles: UserRole[] = []): boolean {
+  return roles.some(r => PAPEIS_APOIO.includes(r))
     && !roles.some(r => ["super_admin", "pastor", "diretor_musical", "lider_equipe", "musico"].includes(r));
 }
 
 /**
  * Escalas que o usuário enxerga:
  * - pastor, diretor e super admin: todas;
- * - comunicação: todas as publicadas;
+ * - comunicação e técnico de som: todas as publicadas;
  * - líder de equipe: as das equipes que lidera e as em que está escalado;
  * - músico: só as em que está escalado.
  */
-export function escalasVisiveis<E extends Pick<Escala, "membros" | "equipeId" | "status">>(
+export function escalasVisiveis<E extends Pick<Escala, "membros" | "equipeId" | "status" | "tecnicoSomUid" | "comunicacaoUid">>(
   escalas: E[],
   user: Pick<AppUser, "uid" | "roles"> | null | undefined,
   equipesLideradas: string[] = [],
@@ -476,9 +484,10 @@ export function escalasVisiveis<E extends Pick<Escala, "membros" | "equipeId" | 
   const roles = user.roles ?? [];
   if (roles.some(r => r === "super_admin" || r === "pastor" || r === "diretor_musical")) return escalas;
   const lidera = new Set(roles.includes("lider_equipe") ? equipesLideradas : []);
-  const comunicacao = roles.includes("comunicacao");
+  const apoio = roles.some(r => PAPEIS_APOIO.includes(r));
   return escalas.filter(e =>
     e.membros.some(m => m.uid === user.uid)
+    || e.tecnicoSomUid === user.uid || e.comunicacaoUid === user.uid
     || (!!e.equipeId && lidera.has(e.equipeId))
-    || (comunicacao && escalaPublicada(e)));
+    || (apoio && escalaPublicada(e)));
 }

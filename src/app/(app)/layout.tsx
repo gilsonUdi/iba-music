@@ -12,7 +12,7 @@ import clsx from "clsx";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { signOut } from "@/lib/auth";
-import { ehSoComunicacao, precisaDadosCelula, primaryRoleLabel } from "@/lib/types";
+import { ehSoApoio, precisaDadosCelula, primaryRoleLabel } from "@/lib/types";
 import CompletarCelula from "@/components/celula/CompletarCelula";
 import Sheet from "@/components/ui/Sheet";
 import SeletorIgreja from "@/components/layout/SeletorIgreja";
@@ -22,7 +22,7 @@ const NAV_ITEMS = [
   { href: "/igrejas",     label: "Igrejas",             shortLabel: "Igrejas",    icon: Building2,       roles: ["super_admin"] },
   { href: "/dashboard",   label: "Início",              shortLabel: "Início",     icon: LayoutDashboard, roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
   { href: "/cifras",      label: "Cifras",              shortLabel: "Cifras",     icon: Guitar,          roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
-  { href: "/escalas",     label: "Escalas",             shortLabel: "Escalas",    icon: Calendar,        roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico", "comunicacao"] },
+  { href: "/escalas",     label: "Escalas",             shortLabel: "Escalas",    icon: Calendar,        roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico", "comunicacao", "tecnico_som"] },
   { href: "/repertorio",  label: "Repertório",          shortLabel: "Músicas",    icon: Library,         roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
   { href: "/equipes",     label: "Equipes",             shortLabel: "Equipes",    icon: Users2,          roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
   { href: "/membros",     label: "Membros",             shortLabel: "Membros",    icon: Users,           roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe"] },
@@ -52,8 +52,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (!loading && user?.senhaTemporaria && pathname !== "/alterar-senha") {
       router.replace("/alterar-senha");
     }
-    // Comunicação só consulta as escalas (e a própria conta)
-    if (!loading && user && !user.senhaTemporaria && ehSoComunicacao(user.roles)
+    // Comunicação e técnico de som só consultam as escalas (e a própria conta)
+    if (!loading && user && !user.senhaTemporaria && ehSoApoio(user.roles)
       && !["/escalas", "/minha-conta", "/alterar-senha"].some(p => pathname === p || pathname.startsWith(p + "/"))) {
       router.replace("/escalas");
     }

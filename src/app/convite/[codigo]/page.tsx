@@ -11,6 +11,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { signOut } from "@/lib/auth";
 import { getConvite, entrarNaEquipePorConvite, cadastrarPorConvite } from "@/lib/firestore";
 import { mensagemErro } from "@/lib/errors";
+import CamposCelula, { validarCelula } from "@/components/celula/CamposCelula";
 import {
   INSTRUMENTO_LABELS, ESTADO_CIVIL_LABELS,
   type Convite, type Instrumento, type EstadoCivil,
@@ -28,7 +29,7 @@ export default function ConvitePage() {
   const [form, setForm] = useState({
     nome: "", email: "", senha: "", telefone: "",
     instrumentos: [] as Instrumento[], instrumentoPrincipal: "" as Instrumento | "", estadoCivil: "" as EstadoCivil | "",
-    celulaNome: "", liderCelulaNome: "", liderCelulaTelefone: "",
+    celulaNome: "", liderCelulaNome: "", liderCelulaTelefone: "", liderCelulaEmail: "",
   });
 
   useEffect(() => {
@@ -64,6 +65,8 @@ export default function ConvitePage() {
     if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) { toast.error("E-mail inválido"); return; }
     if (form.senha.length < 6) { toast.error("A senha precisa de pelo menos 6 caracteres"); return; }
     if (!form.instrumentos.length) { toast.error("Escolha pelo menos um instrumento (ou Vocal)"); return; }
+    const erroCelula = validarCelula(form);
+    if (erroCelula) { toast.error(erroCelula); return; }
     setEnviando(true);
     try {
       await cadastrarPorConvite({
@@ -72,6 +75,7 @@ export default function ConvitePage() {
         instrumentoPrincipal: form.instrumentoPrincipal || undefined,
         estadoCivil: form.estadoCivil || undefined,
         celulaNome: form.celulaNome, liderCelulaNome: form.liderCelulaNome, liderCelulaTelefone: form.liderCelulaTelefone,
+        liderCelulaEmail: form.liderCelulaEmail,
       }, convite);
       toast.success(`Cadastro feito! Bem-vindo(a) à equipe ${convite.equipeName}.`);
       // recarrega para o app reconhecer o perfil recém-criado
@@ -197,23 +201,9 @@ export default function ConvitePage() {
                       </div>
                     )}
                   </div>
-                  <fieldset className="rounded-2xl border border-white/10 p-3 space-y-3">
-                    <legend className="px-1 text-sm font-semibold text-gray-700">Sua célula</legend>
-                    <div>
-                      <label className="text-xs text-gray-500">Nome da célula</label>
-                      <input value={form.celulaNome} onChange={e => setForm({ ...form, celulaNome: e.target.value })} className="input mt-1" placeholder="Ex.: Célula Vida Nova" />
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-xs text-gray-500">Líder de célula</label>
-                        <input value={form.liderCelulaNome} onChange={e => setForm({ ...form, liderCelulaNome: e.target.value })} className="input mt-1" placeholder="Nome do líder" />
-                      </div>
-                      <div>
-                        <label className="text-xs text-gray-500">WhatsApp do líder</label>
-                        <input type="tel" value={form.liderCelulaTelefone} onChange={e => setForm({ ...form, liderCelulaTelefone: e.target.value })} className="input mt-1" placeholder="(34) 99999-9999" />
-                      </div>
-                    </div>
-                  </fieldset>
+                  <CamposCelula obrigatorio
+                    valor={{ celulaNome: form.celulaNome, liderCelulaNome: form.liderCelulaNome, liderCelulaTelefone: form.liderCelulaTelefone, liderCelulaEmail: form.liderCelulaEmail }}
+                    onChange={c => setForm(f => ({ ...f, ...c }))} />
                   <button type="submit" disabled={enviando} className="btn-primary w-full py-3 text-base">
                     {enviando ? <><Loader2 size={16} className="animate-spin" /> Criando sua conta…</> : "Criar conta e entrar na equipe"}
                   </button>

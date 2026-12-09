@@ -12,7 +12,8 @@ import clsx from "clsx";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { signOut } from "@/lib/auth";
-import { primaryRoleLabel } from "@/lib/types";
+import { precisaDadosCelula, primaryRoleLabel } from "@/lib/types";
+import CompletarCelula from "@/components/celula/CompletarCelula";
 import Sheet from "@/components/ui/Sheet";
 import SeletorIgreja from "@/components/layout/SeletorIgreja";
 import TemaToggle from "@/components/layout/TemaToggle";
@@ -66,6 +67,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
+
+  // Músico sem os dados do líder de célula: bloqueia o app até preencher
+  if (!user.senhaTemporaria && precisaDadosCelula(user)) return <CompletarCelula user={user} />;
 
   const visibleItems = NAV_ITEMS.filter(item =>
     user.roles.some(r => (item.roles as readonly string[]).includes(r))

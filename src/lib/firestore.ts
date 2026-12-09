@@ -700,6 +700,7 @@ export interface CadastroConvite {
   celulaNome?: string;
   liderCelulaNome?: string;
   liderCelulaTelefone?: string;
+  liderCelulaEmail?: string;
 }
 
 /** Músico novo cria a própria conta pelo link e já entra na equipe. */
@@ -722,6 +723,7 @@ export async function cadastrarPorConvite(dados: CadastroConvite, convite: Convi
     celulaNome: dados.celulaNome?.trim() || undefined,
     liderCelulaNome: dados.liderCelulaNome?.trim() || undefined,
     liderCelulaTelefone: dados.liderCelulaTelefone?.trim() || undefined,
+    liderCelulaEmail: dados.liderCelulaEmail?.trim().toLowerCase() || undefined,
     convite: convite.id,
     ativo: true,
     createdAt: serverTimestamp(),

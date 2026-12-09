@@ -36,7 +36,7 @@ export async function signOut() {
 /** Dados opcionais gravados junto com o usuário novo. */
 export type RegisterExtras = Partial<Pick<import("./types").AppUser,
   "instrumento" | "instrumentos" | "instrumentoPrincipal" | "telefone" | "estadoCivil" |
-  "celulaNome" | "liderCelulaNome" | "liderCelulaTelefone" | "igrejasIds">>;
+  "celulaNome" | "liderCelulaNome" | "liderCelulaTelefone" | "liderCelulaEmail" | "igrejasIds">>;
 
 export async function registerUser(
   email: string,

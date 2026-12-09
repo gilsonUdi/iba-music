@@ -90,6 +90,7 @@ export interface AppUser {
   celulaNome?: string;          // nome da célula
   liderCelulaNome?: string;     // nome do líder de célula
   liderCelulaTelefone?: string; // WhatsApp do líder de célula
+  liderCelulaEmail?: string;    // e-mail do líder de célula
   telefone?: string;
   estadoCivil?: EstadoCivil;
   senhaTemporaria?: boolean; // true quando o admin cria o usuário — força troca de senha no 1º login
@@ -437,3 +438,14 @@ export interface AudioVoz {
 
 export const PARTES_PADRAO: ParteVoz[] = [{ nome: "1ª voz" }, { nome: "2ª voz" }, { nome: "3ª voz" }];
 export const LIMITE_AUDIO_SEG = 30;
+
+/**
+ * Músicos precisam ter os dados do líder de célula (nome e WhatsApp; e-mail é opcional).
+ * Pastor, diretor e super admin não passam por essa exigência.
+ */
+export function precisaDadosCelula(u: Pick<AppUser, "roles" | "liderCelulaNome" | "liderCelulaTelefone">): boolean {
+  const roles = u.roles ?? [];
+  if (roles.some(r => r === "super_admin" || r === "pastor" || r === "diretor_musical")) return false;
+  if (!roles.some(r => r === "musico" || r === "lider_equipe")) return false;
+  return !u.liderCelulaNome?.trim() || !u.liderCelulaTelefone?.trim();
+}

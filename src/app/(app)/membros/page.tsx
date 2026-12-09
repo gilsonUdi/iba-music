@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import Sheet from "@/components/ui/Sheet";
 import { mensagemErro } from "@/lib/errors";
+import CamposCelula from "@/components/celula/CamposCelula";
 import {
   Users, Users2, Plus, Search, Pencil, ToggleLeft, ToggleRight, X, Mail, Phone, UserCheck, Star,
 } from "lucide-react";
@@ -43,6 +44,7 @@ interface FormData {
   celulaNome: string;
   liderCelulaNome: string;
   liderCelulaTelefone: string;
+  liderCelulaEmail: string;
   telefone: string;
   estadoCivil: EstadoCivil | "";
   igrejasIds: string[]; // outras igrejas que atende (pastor/diretor) — só super admin edita
@@ -52,7 +54,7 @@ const EMPTY: FormData = {
   name: "", email: "", password: "",
   roles: ["musico"],
   instrumentos: [], instrumentoPrincipal: "", liderUid: "", telefone: "",
-  celulaNome: "", liderCelulaNome: "", liderCelulaTelefone: "",
+  celulaNome: "", liderCelulaNome: "", liderCelulaTelefone: "", liderCelulaEmail: "",
   estadoCivil: "",
   igrejasIds: [],
 };
@@ -122,6 +124,7 @@ export default function MembrosPage() {
       celulaNome: u.celulaNome ?? "",
       liderCelulaNome: u.liderCelulaNome ?? "",
       liderCelulaTelefone: u.liderCelulaTelefone ?? "",
+      liderCelulaEmail: u.liderCelulaEmail ?? "",
       telefone: u.telefone ?? "",
       estadoCivil: u.estadoCivil ?? "",
     });
@@ -169,6 +172,7 @@ export default function MembrosPage() {
         celulaNome: form.celulaNome.trim() || undefined,
         liderCelulaNome: form.liderCelulaNome.trim() || undefined,
         liderCelulaTelefone: form.liderCelulaTelefone.trim() || undefined,
+        liderCelulaEmail: form.liderCelulaEmail.trim().toLowerCase() || undefined,
       };
       if (editingUser) {
         await updateUser(editingUser.uid, {
@@ -634,23 +638,9 @@ export default function MembrosPage() {
 
           {/* Célula (informada direto no cadastro do membro) */}
           {showsLider && (
-            <fieldset className="rounded-2xl border border-white/10 p-3 space-y-3">
-              <legend className="px-1 text-sm font-semibold text-gray-700">Célula</legend>
-              <div>
-                <label className="text-xs text-gray-500">Nome da célula</label>
-                <input value={form.celulaNome} onChange={e => setForm(f => ({ ...f, celulaNome: e.target.value }))} className="input mt-1" placeholder="Ex.: Célula Vida Nova" />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-gray-500">Líder de célula</label>
-                  <input value={form.liderCelulaNome} onChange={e => setForm(f => ({ ...f, liderCelulaNome: e.target.value }))} className="input mt-1" placeholder="Nome do líder" />
-                </div>
-                <div>
-                  <label className="text-xs text-gray-500">WhatsApp do líder</label>
-                  <input type="tel" value={form.liderCelulaTelefone} onChange={e => setForm(f => ({ ...f, liderCelulaTelefone: e.target.value }))} className="input mt-1" placeholder="(34) 99999-9999" />
-                </div>
-              </div>
-            </fieldset>
+            <CamposCelula titulo="Célula"
+              valor={{ celulaNome: form.celulaNome, liderCelulaNome: form.liderCelulaNome, liderCelulaTelefone: form.liderCelulaTelefone, liderCelulaEmail: form.liderCelulaEmail }}
+              onChange={c => setForm(f => ({ ...f, ...c }))} />
           )}
 
           <div className="flex gap-3 pt-2">

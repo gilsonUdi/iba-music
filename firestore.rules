@@ -135,7 +135,7 @@ service cloud.firestore {
           && changed().hasOnly(["name", "telefone", "estadoCivil", "instrumento",
                                 "instrumentos", "instrumentoPrincipal", "senhaTemporaria",
                                 "favoritas", "convite", "celulaNome", "liderCelulaNome",
-                                "liderCelulaTelefone"])
+                                "liderCelulaTelefone", "liderCelulaEmail"])
           && (!("convite" in request.resource.data) || conviteValido(request.resource.data.convite))
           && request.resource.data.get("senhaTemporaria", false) == false
         );

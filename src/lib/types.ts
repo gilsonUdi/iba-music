@@ -36,6 +36,7 @@ export interface Igreja {
   cidade?: string;
   estado?: string;
   ativo: boolean;
+  createdBy?: string;   // quem criou (super admin ou pastor)
   createdAt: Date;
 }
 

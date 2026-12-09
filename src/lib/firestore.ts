@@ -80,6 +80,21 @@ export async function createIgreja(data: Omit<Igreja, "id" | "createdAt">) {
   return addDoc(collection(db, "igrejas"), { ...clean(data), createdAt: serverTimestamp() });
 }
 
+/**
+ * Pastor cria uma igreja nova e passa a atendê-la (entra na lista de igrejas dele),
+ * para conseguir cadastrar a equipe dela pelo seletor de igrejas.
+ */
+export async function criarIgrejaPeloPastor(
+  data: Pick<Igreja, "name" | "cidade" | "estado">,
+  pastor: { uid: string; igrejasIds?: string[] },
+): Promise<string> {
+  const ref = await addDoc(collection(db, "igrejas"), {
+    ...clean(data), ativo: true, createdBy: pastor.uid, createdAt: serverTimestamp(),
+  });
+  await updateDoc(doc(db, "users", pastor.uid), { igrejasIds: [...(pastor.igrejasIds ?? []), ref.id] });
+  return ref.id;
+}
+
 export async function updateIgreja(id: string, data: Partial<Igreja>) {
   await updateDoc(doc(db, "igrejas", id), clean(data));
 }

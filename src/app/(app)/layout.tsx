@@ -19,7 +19,6 @@ import SeletorIgreja from "@/components/layout/SeletorIgreja";
 import TemaToggle from "@/components/layout/TemaToggle";
 
 const NAV_ITEMS = [
-  { href: "/igrejas",     label: "Igrejas",             shortLabel: "Igrejas",    icon: Building2,       roles: ["super_admin"] },
   { href: "/dashboard",   label: "Início",              shortLabel: "Início",     icon: LayoutDashboard, roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
   { href: "/cifras",      label: "Cifras",              shortLabel: "Cifras",     icon: Guitar,          roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
   { href: "/escalas",     label: "Escalas",             shortLabel: "Escalas",    icon: Calendar,        roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico", "comunicacao", "tecnico_som"] },
@@ -28,6 +27,7 @@ const NAV_ITEMS = [
   { href: "/membros",     label: "Membros",             shortLabel: "Membros",    icon: Users,           roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe"] },
   { href: "/notificacoes",label: "Avisos",              shortLabel: "Avisos",     icon: Bell,            roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
   { href: "/prestacao",   label: "Prestação de Contas", shortLabel: "Prestação",  icon: ClipboardCheck,  roles: ["super_admin", "pastor", "diretor_musical", "lider_equipe", "lider_celula", "musico"] },
+  { href: "/igrejas",     label: "Igrejas",             shortLabel: "Igrejas",    icon: Building2,       roles: ["super_admin", "pastor"] },
 ] as const;
 
 function Avatar({ nome, size = 36 }: { nome: string; size?: number }) {

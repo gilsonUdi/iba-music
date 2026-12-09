@@ -89,8 +89,14 @@ service cloud.firestore {
 
     // ───── Igrejas ────────────────────────────────────────────────
     match /igrejas/{igrejaId} {
-      allow read:                   if isMembro();
-      allow create, update, delete: if isSuperAdmin();
+      allow read:   if isMembro();
+      // Pastor também cria igrejas (marcado como autor)
+      allow create: if isSuperAdmin()
+        || (isPastor() && request.resource.data.createdBy == uid());
+      // Pastor edita nome/cidade/estado das igrejas que atende
+      allow update: if isSuperAdmin()
+        || (isPastor() && igrejaId in minhasIgrejas() && changed().hasOnly(["name", "cidade", "estado"]));
+      allow delete: if isSuperAdmin();
     }
 
     // ───── Users ──────────────────────────────────────────────────
@@ -144,6 +150,14 @@ service cloud.firestore {
                                 "liderCelulaTelefone", "liderCelulaEmail"])
           && (!("convite" in request.resource.data) || conviteValido(request.resource.data.convite))
           && request.resource.data.get("senhaTemporaria", false) == false
+        )
+        // Pastor passa a atender uma igreja que ele mesmo criou (acrescenta 1 igreja no fim da lista)
+        || (
+          uid() == userId && isPastor()
+          && changed().hasOnly(["igrejasIds"])
+          && request.resource.data.igrejasIds.size() == resource.data.get("igrejasIds", []).size() + 1
+          && request.resource.data.igrejasIds.hasAll(resource.data.get("igrejasIds", []))
+          && get(/databases/$(database)/documents/igrejas/$(request.resource.data.igrejasIds[request.resource.data.igrejasIds.size() - 1])).data.get("createdBy", "") == uid()
         );
 
       allow delete: if isPastor()

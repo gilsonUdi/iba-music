@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { EsqueletoLista } from "@/components/ui/Esqueleto";
 import { useAuth } from "@/hooks/useAuth";
-import { getIgrejas, createIgreja, updateIgreja, getAllUsers, contarSemIgreja, vincularSemIgreja } from "@/lib/firestore";
+import { getIgrejas, createIgreja, criarIgrejaPeloPastor, updateIgreja, getAllUsers, contarSemIgreja, vincularSemIgreja } from "@/lib/firestore";
 import { mensagemErro } from "@/lib/errors";
 import { registerUser } from "@/lib/auth";
 import type { Igreja, AppUser } from "@/lib/types";
@@ -41,6 +41,9 @@ export default function IgrejasPage() {
   const [savingPastor, setSavingPastor] = useState(false);
 
   const isSuperAdmin = user?.roles?.includes("super_admin");
+  const isPastor = !!user?.roles?.includes("pastor");
+  // Igrejas que o pastor atende (a de casa + as demais)
+  const minhas = user?.igrejasDisponiveis ?? (user?.igrejaId ? [user.igrejaId] : []);
 
   // Migração de registros antigos sem igrejaId
   const [semIgreja, setSemIgreja] = useState<Record<string, number> | null>(null);
@@ -76,9 +79,17 @@ export default function IgrejasPage() {
   async function load() {
     setLoading(true);
     try {
-      const [ig, mb] = await Promise.all([getIgrejas(), getAllUsers()]);
-      setIgrejas(ig);
-      setMembros(mb);
+      if (isSuperAdmin) {
+        const [ig, mb] = await Promise.all([getIgrejas(), getAllUsers()]);
+        setIgrejas(ig);
+        setMembros(mb);
+      } else {
+        // Pastor: só as igrejas que atende (as regras só liberam os usuários delas)
+        const ig = (await getIgrejas()).filter(i => minhas.includes(i.id));
+        const listas = await Promise.all(ig.map(i => getAllUsers(i.id).catch(() => [] as AppUser[])));
+        setIgrejas(ig);
+        setMembros(Array.from(new Map(listas.flat().map(u => [u.uid, u])).values()));
+      }
     } catch (e) {
       toast.error(mensagemErro(e, "Erro ao carregar as igrejas"));
     } finally {
@@ -86,13 +97,13 @@ export default function IgrejasPage() {
     }
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { if (user) load(); }, [user?.uid]);
   useEffect(() => { if (isSuperAdmin) verificarSemIgreja(); }, [isSuperAdmin]);
 
-  if (!isSuperAdmin) {
+  if (!isSuperAdmin && !isPastor) {
     return (
       <div className="max-w-2xl mx-auto card p-8 text-center text-gray-500">
-        Acesso restrito ao Super Admin.
+        Acesso restrito ao pastor.
       </div>
     );
   }
@@ -114,15 +125,24 @@ export default function IgrejasPage() {
     if (!formIgreja.name.trim()) { toast.error("Nome da igreja é obrigatório"); return; }
     setSavingIgreja(true);
     try {
+      const dados = { name: formIgreja.name.trim(), cidade: formIgreja.cidade.trim() || undefined, estado: formIgreja.estado.trim().toUpperCase() || undefined };
       if (editingIgreja) {
-        await updateIgreja(editingIgreja.id, { name: formIgreja.name, cidade: formIgreja.cidade || undefined, estado: formIgreja.estado || undefined });
+        await updateIgreja(editingIgreja.id, dados);
         toast.success("Igreja atualizada!");
-      } else {
-        await createIgreja({ name: formIgreja.name, cidade: formIgreja.cidade || undefined, estado: formIgreja.estado || undefined, ativo: true });
+      } else if (isSuperAdmin) {
+        await createIgreja({ ...dados, ativo: true, createdBy: user!.uid });
         toast.success("Igreja criada!");
+      } else {
+        await criarIgrejaPeloPastor(dados, { uid: user!.uid, igrejasIds: user!.igrejasIds });
+        toast.success(`Igreja criada! Escolha "${dados.name}" no seletor de igrejas para cadastrar a equipe.`);
+        // recarrega para a igreja nova aparecer no seletor
+        setTimeout(() => window.location.reload(), 1200);
+        return;
       }
       setShowModalIgreja(false);
       await load();
+    } catch (e) {
+      toast.error(mensagemErro(e, "Erro ao salvar a igreja"));
     } finally {
       setSavingIgreja(false);
     }
@@ -186,6 +206,7 @@ export default function IgrejasPage() {
       </div>
 
       {/* Stats gerais */}
+      {isSuperAdmin && (
       <div className="grid grid-cols-3 gap-4">
         <div className="card p-4 text-center">
           <p className="text-2xl font-bold text-primary-600">{igrejas.length}</p>
@@ -202,6 +223,7 @@ export default function IgrejasPage() {
           <p className="text-xs text-gray-500 mt-1">Usuários totais</p>
         </div>
       </div>
+      )}
 
       {/* Migração: registros antigos sem igreja */}
       {semIgreja && totalSemIgreja > 0 && (

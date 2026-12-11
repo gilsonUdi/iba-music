@@ -184,6 +184,14 @@ export async function createEquipe(data: Omit<Equipe, "id" | "createdAt">) {
   return addDoc(collection(db, "equipes"), { ...clean(data), createdAt: serverTimestamp() });
 }
 
+/** Coloca o músico nas equipes `entrar` e tira das `sair` (um músico pode estar em várias equipes). */
+export async function definirEquipesDoMusico(uid: string, entrar: string[], sair: string[]) {
+  await Promise.all([
+    ...entrar.map(id => updateDoc(doc(db, "equipes", id), { membros: arrayUnion(uid) })),
+    ...sair.map(id => updateDoc(doc(db, "equipes", id), { membros: arrayRemove(uid) })),
+  ]);
+}
+
 export async function updateEquipe(id: string, data: Partial<Equipe>) {
   await updateDoc(doc(db, "equipes", id), clean(data));
 }

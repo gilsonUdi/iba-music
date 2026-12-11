@@ -431,7 +431,13 @@ export default function EquipesPage() {
                   />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-gray-800">{m.name}</p>
-                    {m.instrumento && <p className="text-xs text-gray-400">{m.instrumento}</p>}
+                    <p className="text-xs text-gray-400">
+                      {m.instrumento && (INSTRUMENTO_LABELS[m.instrumento] ?? m.instrumento)}
+                      {(() => {
+                        const outras = equipes.filter(e => e.id !== editingEquipe?.id && e.membros.includes(m.uid)).map(e => e.name);
+                        return outras.length ? <span className="text-primary-500">{m.instrumento ? " · " : ""}também em {outras.join(", ")}</span> : null;
+                      })()}
+                    </p>
                   </div>
                 </label>
               ))}

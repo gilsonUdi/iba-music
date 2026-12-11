@@ -5,7 +5,7 @@ import { corVisivel } from "@/lib/cores";
 import { EsqueletoLista } from "@/components/ui/Esqueleto";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
-import { getEscalas, createEscala, updateEscala, deleteEscala, getEquipes, getMusicas, confirmarPresenca, publicarEscala, getConfigRepertorio, getAllUsers, assumirApoioNaEscala } from "@/lib/firestore";
+import { getEscalas, createEscala, updateEscala, deleteEscala, getEquipes, getMusicas, confirmarPresenca, publicarEscala, getConfigRepertorio, getAllUsers, assumirApoioNaEscala, definirEquipesDoMusico } from "@/lib/firestore";
 import { usoDasMusicas } from "@/lib/estatisticas";
 import CalendarioEscalas from "@/components/escalas/CalendarioEscalas";
 import PlanejarDatas from "@/components/escalas/PlanejarDatas";
@@ -55,6 +55,8 @@ export default function EscalasPage() {
   const [observacoes, setObservacoes] = useState("");
   const [tecnicoSom, setTecnicoSom] = useState("");
   const [comunicacao, setComunicacao] = useState("");
+  const [outrasEquipes, setOutrasEquipes] = useState(false);   // mostrar músicos de outras equipes
+  const [incluirNaEquipe, setIncluirNaEquipe] = useState(true); // quem vem de fora entra na equipe ao salvar
   const [apoioUsers, setApoioUsers] = useState<AppUser[]>([]);
   const [assumindo, setAssumindo] = useState<string | null>(null);
   const [selectedMusicos, setSelectedMusicos] = useState<AppUser[]>([]);
@@ -116,6 +118,8 @@ export default function EscalasPage() {
     setObservacoes("");
     setTecnicoSom("");
     setComunicacao("");
+    setOutrasEquipes(false);
+    setIncluirNaEquipe(true);
     setSelectedMusicos([]);
     setSelectedSetlist([]);
     setSelectedPaleta([]);
@@ -274,6 +278,12 @@ export default function EscalasPage() {
       } else {
         toast.success(jaPublicada ? "Escala atualizada!" : "Escala salva em elaboração");
       }
+      // Quem veio de outra equipe passa a fazer parte também desta equipe
+      if (incluirNaEquipe && equipeId && deFora.length) {
+        await Promise.all(deFora.map(m => definirEquipesDoMusico(m.uid, [equipeId], [])))
+          .then(() => toast.success(`${deFora.length} músico(s) incluído(s) na equipe ${equipes.find(e => e.id === equipeId)?.name ?? ""}`))
+          .catch(e => toast.error(mensagemErro(e, "Escala salva, mas não foi possível incluir na equipe")));
+      }
       setShowModal(false);
       await load();
     } catch (e) {
@@ -398,10 +408,15 @@ export default function EscalasPage() {
     return todasMusicas.find(m => m.id === id);
   }
 
-  // Músicos disponíveis: se equipe selecionada, mostra membros dela; senão todos
-  const musicosDisponiveis = equipeId
-    ? todosUsers.filter(u => equipes.find(e => e.id === equipeId)?.membros.includes(u.uid))
-    : todosUsers;
+  // Músicos disponíveis: com equipe escolhida, os dela (ou todos, se pedir os de outras equipes);
+  // os já escalados continuam aparecendo
+  const membrosDaEquipe = equipes.find(e => e.id === equipeId)?.membros ?? [];
+  const musicosDisponiveis = !equipeId || outrasEquipes
+    ? todosUsers
+    : todosUsers.filter(u => membrosDaEquipe.includes(u.uid) || selectedMusicos.some(s => s.uid === u.uid));
+  /** Escolhidos que não são da equipe da escala. */
+  const deFora = equipeId ? selectedMusicos.filter(m => !membrosDaEquipe.includes(m.uid)) : [];
+  const equipesDe = (uid: string) => equipes.filter(e => e.membros.includes(uid)).map(e => e.name);
 
   const canEdit = user?.roles?.includes("pastor") || user?.roles?.includes("diretor_musical") || user?.roles?.includes("lider_equipe");
 
@@ -902,6 +917,12 @@ export default function EscalasPage() {
               <Music2 size={14} className="text-primary-500" /> Músicos escalados
             </label>
             <p className="text-xs text-gray-400 mb-2">Pode deixar para depois: salve em elaboração e complete quando souber.</p>
+            {equipeId && (
+              <label className="flex items-center gap-2 text-xs text-gray-600 mb-2 cursor-pointer w-fit">
+                <input type="checkbox" checked={outrasEquipes} onChange={e => setOutrasEquipes(e.target.checked)} className="w-4 h-4 accent-primary-500" />
+                Mostrar músicos de outras equipes
+              </label>
+            )}
             {musicosDisponiveis.length === 0 ? (
               <p className="text-sm text-gray-400 border border-dashed border-gray-200 rounded-2xl p-4 text-center">
                 {equipeId ? "Nenhum músico cadastrado nesta equipe" : "Selecione uma equipe ou aguarde o carregamento"}
@@ -930,7 +951,12 @@ export default function EscalasPage() {
                       />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-gray-800">{m.name}</p>
-                        <p className="text-xs text-gray-400">{INSTRUMENTO_LABELS[m.instrumento!] ?? "—"}</p>
+                        <p className="text-xs text-gray-400">
+                          {INSTRUMENTO_LABELS[m.instrumento!] ?? "—"}
+                          {equipeId && !membrosDaEquipe.includes(m.uid) && (
+                            <span className="text-primary-500"> · {equipesDe(m.uid).join(", ") || "sem equipe"}</span>
+                          )}
+                        </p>
                         {onde && (
                           <p className={clsx("text-[11px] font-medium", sel ? "text-red-600" : "text-amber-600")}>
                             {sel ? "Conflito — já escalado(a) em " : "Já escalado(a): "}{onde}
@@ -944,6 +970,15 @@ export default function EscalasPage() {
             )}
             {selectedMusicos.length > 0 && (
               <p className="text-xs text-gray-500 mt-1">{selectedMusicos.length} selecionado(s)</p>
+            )}
+            {deFora.length > 0 && (
+              <label className="mt-2 flex items-start gap-2 rounded-xl bg-primary-50 border border-primary-100 p-2.5 text-xs text-gray-700 cursor-pointer">
+                <input type="checkbox" checked={incluirNaEquipe} onChange={e => setIncluirNaEquipe(e.target.checked)} className="w-4 h-4 mt-0.5 accent-primary-500" />
+                <span>
+                  Incluir <strong>{deFora.map(m => m.name.split(" ")[0]).join(", ")}</strong> também na equipe{" "}
+                  <strong>{equipes.find(e => e.id === equipeId)?.name}</strong> (continua nas equipes de origem)
+                </span>
+              </label>
             )}
           </div>
 

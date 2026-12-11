@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { EsqueletoLista } from "@/components/ui/Esqueleto";
 import { useAuth } from "@/hooks/useAuth";
-import { getAllUsers, updateUser, getEquipes, updateEquipe, getIgrejas } from "@/lib/firestore";
+import { getAllUsers, updateUser, getEquipes, updateEquipe, getIgrejas, definirEquipesDoMusico } from "@/lib/firestore";
 import type { Igreja } from "@/lib/types";
 import type { Equipe } from "@/lib/types";
 import { registerUser } from "@/lib/auth";
@@ -51,6 +51,7 @@ interface FormData {
   telefone: string;
   estadoCivil: EstadoCivil | "";
   igrejasIds: string[]; // outras igrejas que atende (pastor/diretor) — só super admin edita
+  equipes: string[];    // equipes de que o músico faz parte (pode ser mais de uma)
 }
 
 const EMPTY: FormData = {
@@ -59,6 +60,7 @@ const EMPTY: FormData = {
   instrumentos: [], instrumentoPrincipal: "", liderUid: "", telefone: "",
   celulaNome: "", liderCelulaNome: "", liderCelulaTelefone: "", liderCelulaEmail: "",
   estadoCivil: "",
+  equipes: [],
   igrejasIds: [],
 };
 
@@ -134,6 +136,7 @@ export default function MembrosPage() {
       liderCelulaEmail: u.liderCelulaEmail ?? "",
       telefone: u.telefone ?? "",
       estadoCivil: u.estadoCivil ?? "",
+      equipes: equipesIgreja.filter(e => e.membros?.includes(u.uid)).map(e => e.id),
     });
     setShowModal(true);
   }
@@ -190,6 +193,7 @@ export default function MembrosPage() {
           // só o super admin define as igrejas atendidas (a "de casa" não entra na lista)
           ...(ehSuperAdmin ? { igrejasIds: atendeVarias ? form.igrejasIds.filter(id => id !== editingUser.igrejaId) : [] } : {}),
         });
+        await sincronizarEquipes(editingUser.uid);
         toast.success("Membro atualizado!");
       } else {
         if (!form.password || form.password.length < 6) { toast.error("Senha obrigatória (mínimo 6 caracteres)"); setSaving(false); return; }
@@ -203,6 +207,7 @@ export default function MembrosPage() {
           });
           setMinhaEquipe(prev => prev ? { ...prev, membros: [...prev.membros, newUser.uid] } : prev);
         }
+        await sincronizarEquipes(newUser.uid);
         toast.success("Membro cadastrado!");
       }
       setShowModal(false);
@@ -212,6 +217,15 @@ export default function MembrosPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  /** Pastor/diretor: aplica as equipes marcadas no formulário (entra nas novas, sai das desmarcadas). */
+  async function sincronizarEquipes(uid: string) {
+    if (!(isPastor || isDiretor)) return;
+    const atuais = equipesIgreja.filter(e => e.membros?.includes(uid)).map(e => e.id);
+    const entrar = form.equipes.filter(id => !atuais.includes(id));
+    const sair = atuais.filter(id => !form.equipes.includes(id));
+    if (entrar.length || sair.length) await definirEquipesDoMusico(uid, entrar, sair);
   }
 
   async function toggleAtivo(u: AppUser) {
@@ -376,8 +390,7 @@ export default function MembrosPage() {
               <thead className="bg-gray-50 border-b border-gray-100">
                 <tr>
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Nome</th>
-                  <th className="text-left px-4 py-3 font-medium text-gray-600">Cargos</th>
-                  <th className="text-left px-4 py-3 font-medium text-gray-600">Instrumento</th>
+                  <th className="text-left px-4 py-3 font-medium text-gray-600">Cargo e instrumento</th>
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Equipes</th>
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Líder de Célula</th>
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Status</th>
@@ -395,10 +408,10 @@ export default function MembrosPage() {
                           <div className="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center shrink-0">
                             <span className="text-primary-700 font-semibold text-xs">{u.name[0]}</span>
                           </div>
-                          <div>
+                          <div className="min-w-0 max-w-[16rem]">
                             <p className="font-medium text-gray-900">{u.name}</p>
-                            <p className="text-xs text-gray-400 flex items-center gap-1">
-                              <Mail size={10} /> {u.email}
+                            <p className="text-xs text-gray-400 flex items-center gap-1 break-all">
+                              <Mail size={10} className="shrink-0" /> {u.email}
                             </p>
                             {u.telefone && (
                               <p className="text-xs text-gray-400 flex items-center gap-1">
@@ -409,28 +422,20 @@ export default function MembrosPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1 max-w-[13rem]">
                           {u.roles.map(r => (
-                            <span key={r} className={`badge text-xs ${ROLE_COLORS[r]}`}>
-                              {ROLE_LABELS[r]}
+                            <span key={r} className={`badge text-xs whitespace-nowrap ${ROLE_COLORS[r]}`}>{ROLE_LABELS[r]}</span>
+                          ))}
+                          {(u.instrumentos?.length ? u.instrumentos : u.instrumento ? [u.instrumento] : []).map(i => (
+                            <span key={i} className={clsx("badge text-xs whitespace-nowrap", i === (u.instrumentoPrincipal ?? u.instrumento) ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-500")}>
+                              {INSTRUMENTO_LABELS[i]}
                             </span>
                           ))}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-gray-600">
-                        {u.instrumentos?.length ? (
-                          <div className="flex flex-wrap gap-1">
-                            {u.instrumentos.map(i => (
-                              <span key={i} className={clsx("badge text-xs", i === (u.instrumentoPrincipal ?? u.instrumento) ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-500")}>
-                                {INSTRUMENTO_LABELS[i]}
-                              </span>
-                            ))}
-                          </div>
-                        ) : u.instrumento ? INSTRUMENTO_LABELS[u.instrumento] : "—"}
-                      </td>
                       <td className="px-4 py-3">
                         {equipesDo(u.uid).length ? (
-                          <div className="flex flex-wrap gap-1">
+                          <div className="flex flex-wrap gap-1 max-w-[11rem]">
                             {equipesDo(u.uid).map(e => (
                               <span key={e.id} className="badge text-xs bg-primary-50 text-primary-600 whitespace-nowrap"
                                 style={e.cor ? { backgroundColor: `${e.cor}22`, color: e.cor } : undefined}>
@@ -660,6 +665,28 @@ export default function MembrosPage() {
                         marcada ? "bg-primary-500 text-white" : "bg-white/5 text-gray-600 hover:bg-white/10",
                         casa && "opacity-80 cursor-default")}>
                       {ig.name}{casa && " · casa"}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
+
+          {/* Equipes (pastor/diretor): o músico pode estar em várias */}
+          {(isPastor || isDiretor) && (form.roles.includes("musico") || form.roles.includes("lider_equipe")) && equipesIgreja.length > 0 && (
+            <fieldset className="rounded-2xl border border-white/10 p-3 space-y-2">
+              <legend className="px-1 text-sm font-semibold text-gray-700">Equipes</legend>
+              <p className="text-xs text-gray-400">Pode marcar mais de uma. Ele só não pode ser escalado em duas equipes no mesmo dia.</p>
+              <div className="flex flex-wrap gap-2">
+                {equipesIgreja.map(e => {
+                  const marcado = form.equipes.includes(e.id);
+                  return (
+                    <button key={e.id} type="button"
+                      onClick={() => setForm(f => ({ ...f, equipes: marcado ? f.equipes.filter(x => x !== e.id) : [...f.equipes, e.id] }))}
+                      aria-pressed={marcado}
+                      className={clsx("px-3 py-1.5 rounded-xl text-xs font-medium border transition-all",
+                        marcado ? "bg-primary-500 text-white border-primary-500" : "bg-white/5 text-gray-600 border-white/10 hover:bg-white/10")}>
+                      {e.name}
                     </button>
                   );
                 })}

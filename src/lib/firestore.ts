@@ -9,7 +9,7 @@ import type {
   AppUser, Equipe, Escala, Musica, Notificacao, Igreja,
   PrestacaoPergunta, PrestacaoResposta, PrestacaoControle,
   UserRole, ConfigRepertorio, PaletaModelo, Cifra, Convite, Instrumento, EstadoCivil, TomMusical,
-  Voz, AudioVoz,
+  Voz, AudioVoz, Substituicao, EscalaMembro,
 } from "./types";
 import { CONFIG_REPERTORIO_PADRAO } from "./types";
 import { idCifra } from "./types";
@@ -217,10 +217,21 @@ function mapEscala(d: { data(): Record<string, unknown> | undefined; id: string 
   const confirmacoes = (data.confirmacoes ?? {}) as Record<string, boolean>;
   // Confirmações ficam no mapa confirmacoes.{uid} (cada membro grava só a sua);
   // o campo membros[].confirmado é o valor legado.
-  const membros = ((data.membros ?? []) as Escala["membros"]).map(m => ({
-    ...m,
-    confirmado: m.uid in confirmacoes ? confirmacoes[m.uid] : m.confirmado,
-  }));
+  const subs = (data.substituicoes ?? {}) as Record<string, Substituicao>;
+  const membros = ((data.membros ?? []) as Escala["membros"]).map(m => {
+    let atual: EscalaMembro = { ...m, confirmado: m.uid in confirmacoes ? confirmacoes[m.uid] : m.confirmado };
+    // Quem recusou e indicou alguém é trocado pelo substituto (pode haver uma corrente de indicações)
+    for (let passo = 0; passo < 5; passo++) {
+      const s = subs[atual.uid];
+      if (!s || atual.confirmado !== false) break;
+      atual = {
+        uid: s.uid, name: s.name, instrumento: s.instrumento ?? atual.instrumento,
+        confirmado: s.uid in confirmacoes ? confirmacoes[s.uid] : null,
+        substitutoDe: atual.name,
+      };
+    }
+    return atual;
+  });
   return { ...data, id: d.id, membros, createdAt: toDate(data.createdAt) } as Escala;
 }
 
@@ -244,6 +255,30 @@ export async function publicarEscala(escala: Escala, autorUid: string, titulo: s
     }));
   }
   return destinatarios.length;
+}
+
+/**
+ * Músico não pode ir: recusa e indica quem vai no lugar dele (só nesta escala).
+ * O substituto passa a ver a escala e recebe um aviso para dar o aceite; o líder da equipe também é avisado.
+ */
+export async function indicarSubstituto(
+  escala: Escala, quem: { uid: string; name: string }, sub: Substituicao, titulo: string, liderUid?: string,
+) {
+  await updateDoc(doc(db, "escalas", escala.id), {
+    [`confirmacoes.${quem.uid}`]: false,
+    [`substituicoes.${quem.uid}`]: clean(sub),
+  });
+  const destinatarios = Array.from(new Set([sub.uid, ...(liderUid && liderUid !== quem.uid ? [liderUid] : [])]));
+  await addDoc(collection(db, "notificacoes"), clean({
+    titulo: "Você foi indicado(a) para uma escala",
+    mensagem: `${quem.name.split(" ")[0]} não poderá ir em ${titulo} e indicou ${sub.name.split(" ")[0]} no lugar. Confirme sua presença em Escalas.`,
+    tipo: "substituicao",
+    destinatarios,
+    lidos: [],
+    igrejaId: escala.igrejaId,
+    createdBy: quem.uid,
+    createdAt: serverTimestamp(),
+  })).catch(() => { /* o aviso é um extra: a troca já foi feita */ });
 }
 
 /** Membro confirma (true) ou recusa (false) a própria presença numa escala. */

@@ -198,6 +198,15 @@ service cloud.firestore {
                .affectedKeys().hasOnly([uid()])
           && request.resource.data.confirmacoes[uid()] is bool
         )
+        // Músico recusa e indica um substituto para o lugar dele (só a própria chave)
+        || (
+          changed().hasOnly(["confirmacoes", "substituicoes"])
+          && request.resource.data.confirmacoes.diff(resource.data.get("confirmacoes", {})).affectedKeys().hasOnly([uid()])
+          && request.resource.data.substituicoes.diff(resource.data.get("substituicoes", {})).affectedKeys().hasOnly([uid()])
+          && request.resource.data.confirmacoes[uid()] == false
+          && request.resource.data.substituicoes[uid()].uid is string
+          && request.resource.data.substituicoes[uid()].uid != uid()
+        )
         // Técnico de som assume uma escala livre, ou deixa a que é dele
         || (
           userRoles().hasAny(["tecnico_som"])
@@ -335,7 +344,14 @@ service cloud.firestore {
     // ───── Notificações ───────────────────────────────────────────
     match /notificacoes/{notifId} {
       allow read:   if isMembro() && sameIgreja(resource.data);
-      allow create: if (isLiderEquipe() || isLiderCelula()) && sameIgrejaNew();
+      allow create: if sameIgrejaNew() && (
+        isLiderEquipe() || isLiderCelula()
+        // Aviso de substituição: o próprio músico avisa o substituto (e o líder)
+        || (request.resource.data.tipo == "substituicao"
+          && request.resource.data.createdBy == uid()
+          && request.resource.data.destinatarios is list
+          && request.resource.data.destinatarios.size() <= 2)
+      );
       // Membro só marca a si mesmo como leitor
       allow update: if isMembro() && sameIgreja(resource.data)
         && changed().hasOnly(["lidos"])

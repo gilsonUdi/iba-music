@@ -83,6 +83,7 @@ export default function MembrosPage() {
   }, [ehSuperAdmin]);
   const [saving, setSaving] = useState(false);
   const [filterRole, setFilterRole] = useState<string>("todos");
+  const [filterEquipe, setFilterEquipe] = useState<string>("todas"); // "todas" | "sem" | id da equipe
   const [equipesIgreja, setEquipesIgreja] = useState<Equipe[]>([]);
   /** Equipes de que o membro faz parte (como músico ou líder). */
   const equipesDo = (uid: string) => equipesIgreja.filter(e => e.membros?.includes(uid) || e.liderId === uid);
@@ -257,7 +258,10 @@ export default function MembrosPage() {
       u.name.toLowerCase().includes(search.toLowerCase()) ||
       u.email.toLowerCase().includes(search.toLowerCase());
     const matchRole = filterRole === "todos" || u.roles.includes(filterRole as UserRole);
-    return matchSearch && matchRole;
+    // um músico em várias equipes aparece no filtro de cada uma delas
+    const eqs = equipesDo(u.uid);
+    const matchEquipe = filterEquipe === "todas" || (filterEquipe === "sem" ? eqs.length === 0 : eqs.some(e => e.id === filterEquipe));
+    return matchSearch && matchRole && matchEquipe;
   });
 
   if (isOnlyMusico) {
@@ -322,6 +326,25 @@ export default function MembrosPage() {
           ))}
         </select>
       </div>
+
+      {/* Filtro por equipe */}
+      {equipesIgreja.length > 0 && (
+        <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1" role="group" aria-label="Equipe">
+          {[{ id: "todas", name: "Todas as equipes" }, ...equipesIgreja.filter(e => e.ativo !== false), { id: "sem", name: "Sem equipe" }].map(e => {
+            const ativo = filterEquipe === e.id;
+            const n = e.id === "todas" ? usersVisiveis.length
+              : e.id === "sem" ? usersVisiveis.filter(u => equipesDo(u.uid).length === 0).length
+              : usersVisiveis.filter(u => equipesDo(u.uid).some(x => x.id === e.id)).length;
+            return (
+              <button key={e.id} onClick={() => setFilterEquipe(ativo && e.id !== "todas" ? "todas" : e.id)} aria-pressed={ativo}
+                className={clsx("shrink-0 px-3 py-1.5 rounded-xl text-sm font-medium border transition-colors whitespace-nowrap",
+                  ativo ? "bg-primary-500 text-white border-primary-500" : "bg-white/5 text-gray-600 border-white/10 hover:bg-white/10")}>
+                {e.name} <span className="ml-0.5 opacity-70 text-xs">{n}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Tabela */}
       <div className="card overflow-hidden">

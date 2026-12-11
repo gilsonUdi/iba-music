@@ -9,6 +9,7 @@ import { getEscalas, createEscala, updateEscala, deleteEscala, getEquipes, getMu
 import { usoDasMusicas } from "@/lib/estatisticas";
 import CalendarioEscalas from "@/components/escalas/CalendarioEscalas";
 import PlanejarDatas from "@/components/escalas/PlanejarDatas";
+import IndicarSubstituto from "@/components/escalas/IndicarSubstituto";
 import { tituloEscala } from "@/lib/exportar";
 import PaletaPicker, { PaletaResumo, nomeCor } from "@/components/escalas/PaletaPicker";
 import SetlistEditor from "@/components/escalas/SetlistEditor";
@@ -44,6 +45,9 @@ export default function EscalasPage() {
   const [planejando, setPlanejando] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [visao, setVisao] = useState<"lista" | "calendario">("lista");
+  const [substituirEm, setSubstituirEm] = useState<Escala | null>(null); // escala em que vou indicar substituto
+  const [filtroAno, setFiltroAno] = useState<number | null>(null);
+  const [filtroMes, setFiltroMes] = useState<number | null>(null);     // 0–11
   const [mesCal, setMesCal] = useState(new Date());
   const [publicando, setPublicando] = useState<string | null>(null);
   const [diasRepeticao, setDiasRepeticao] = useState(30);
@@ -423,6 +427,12 @@ export default function EscalasPage() {
   // O que cada perfil enxerga (músico: só as escalas em que está; comunicação: as publicadas).
   // A lista completa continua em `escalas` para checar conflitos de data.
   const visiveis = escalasVisiveis(escalas, user, equipes.filter(e => e.liderId === user?.uid).map(e => e.id));
+  // Filtro de mês/ano (só na lista)
+  const anosComEscala = Array.from(new Set(visiveis.map(e => Number(e.data.slice(0, 4))))).sort((a, b) => a - b);
+  const doAno = filtroAno ? visiveis.filter(e => Number(e.data.slice(0, 4)) === filtroAno) : visiveis;
+  const porMes = (m: number) => doAno.filter(e => Number(e.data.slice(5, 7)) - 1 === m).length;
+  const filtradas = filtroMes === null ? doAno : doAno.filter(e => Number(e.data.slice(5, 7)) - 1 === filtroMes);
+  const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
   // Sugestões: quem tem conta de técnico/comunicação + nomes já usados
   const sugestoes = (papel: "tecnico_som" | "comunicacao", usados: (string | undefined)[]) =>
     Array.from(new Set([...apoioUsers.filter(u => u.roles.includes(papel)).map(u => u.name), ...usados.map(x => x?.trim())]
@@ -491,6 +501,42 @@ export default function EscalasPage() {
         </button>
       </div>
 
+      {/* Filtro por ano e mês */}
+      {visao === "lista" && !loading && visiveis.length > 0 && (
+        <div className="space-y-2">
+          {anosComEscala.length > 1 && (
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Ano">
+              {[null, ...anosComEscala].map(a => (
+                <button key={a ?? "todos"} onClick={() => { setFiltroAno(a); setFiltroMes(null); }} aria-pressed={filtroAno === a}
+                  className={clsx("px-3 py-1 rounded-lg text-xs font-semibold border transition-colors",
+                    filtroAno === a ? "bg-primary-500 text-white border-primary-500" : "bg-white/5 text-gray-500 border-white/10 hover:bg-white/10")}>
+                  {a ?? "Todos os anos"}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1" role="group" aria-label="Mês">
+            <button onClick={() => setFiltroMes(null)} aria-pressed={filtroMes === null}
+              className={clsx("shrink-0 px-3 py-1.5 rounded-xl text-sm font-medium border transition-colors",
+                filtroMes === null ? "bg-primary-500 text-white border-primary-500" : "bg-white/5 text-gray-500 border-white/10 hover:bg-white/10")}>
+              Todos <span className="opacity-70 text-xs">{doAno.length}</span>
+            </button>
+            {MESES_CURTOS.map((nome, m) => {
+              const n = porMes(m);
+              return (
+                <button key={nome} disabled={n === 0} onClick={() => setFiltroMes(filtroMes === m ? null : m)} aria-pressed={filtroMes === m}
+                  className={clsx("shrink-0 px-3 py-1.5 rounded-xl text-sm font-medium border transition-colors",
+                    filtroMes === m ? "bg-primary-500 text-white border-primary-500"
+                      : n === 0 ? "bg-transparent text-gray-300 border-white/5 cursor-not-allowed"
+                      : "bg-white/5 text-gray-600 border-white/10 hover:bg-white/10")}>
+                  {nome}{n > 0 && <span className="ml-1 opacity-70 text-xs">{n}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Lista de escalas */}
       {loading ? (
         <EsqueletoLista />
@@ -504,7 +550,10 @@ export default function EscalasPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {visiveis.map(escala => {
+          {filtradas.length === 0 && (
+            <p className="card p-8 text-center text-sm text-gray-400">Nenhuma escala neste período.</p>
+          )}
+          {filtradas.map(escala => {
             const meuStatus = escala.membros.find(m => m.uid === user?.uid);
             const expanded = expandedId === escala.id;
             const confirmados = escala.membros.filter(m => m.confirmado === true).length;
@@ -805,7 +854,10 @@ export default function EscalasPage() {
                             </div>
                             <div className="flex-1">
                               <p className="text-sm font-medium text-gray-900">{m.name}</p>
-                              <p className="text-xs text-gray-400">{INSTRUMENTO_LABELS[m.instrumento]}</p>
+                              <p className="text-xs text-gray-400">
+                                {INSTRUMENTO_LABELS[m.instrumento]}
+                                {m.substitutoDe && <span className="text-amber-600"> · no lugar de {m.substitutoDe.split(" ")[0]}</span>}
+                              </p>
                             </div>
                             <div className="flex items-center gap-2">
                               {publicada && m.confirmado === true && <span className="badge bg-green-100 text-green-700">Confirmado</span>}
@@ -825,9 +877,9 @@ export default function EscalasPage() {
                                     <CheckCircle2 size={16} />
                                   </button>
                                   <button
-                                    onClick={() => handleConfirmar(escala.id, m.uid, false)}
+                                    onClick={() => setSubstituirEm(escala)}
                                     className="p-1.5 text-red-400 hover:bg-red-50 rounded-lg transition-colors"
-                                    title="Informar ausência"
+                                    title="Não poderei ir — indicar substituto"
                                   >
                                     <XCircle size={16} />
                                   </button>
@@ -844,6 +896,11 @@ export default function EscalasPage() {
             );
           })}
         </div>
+      )}
+
+      {substituirEm && user && (
+        <IndicarSubstituto escala={substituirEm} user={user} aberto={!!substituirEm}
+          onFechar={() => setSubstituirEm(null)} onFeito={load} />
       )}
 
       {planejando && (

@@ -18,6 +18,7 @@ const TIPO_CONFIG: Record<NotificacaoTipo, { label: string; color: string; icon:
   escala: { label: "Escala", color: "bg-green-100 text-green-700", icon: Calendar },
   ensaio: { label: "Ensaio", color: "bg-purple-100 text-purple-700", icon: Users },
   urgente: { label: "Urgente", color: "bg-red-100 text-red-700", icon: AlertTriangle },
+  substituicao: { label: "Substituição", color: "bg-amber-100 text-amber-700", icon: Users },
 };
 
 export default function NotificacoesPage() {
@@ -165,7 +166,7 @@ export default function NotificacoesPage() {
           <div>
             <label className="label">Tipo</label>
             <select value={tipo} onChange={e => setTipo(e.target.value as NotificacaoTipo)} className="input">
-              {Object.entries(TIPO_CONFIG).map(([v, c]) => (
+              {Object.entries(TIPO_CONFIG).filter(([v]) => v !== "substituicao").map(([v, c]) => (
                 <option key={v} value={v}>{c.label}</option>
               ))}
             </select>

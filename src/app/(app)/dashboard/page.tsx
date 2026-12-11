@@ -15,6 +15,7 @@ import {
   getEscalas, getEquipes, getMusicas, getAllMusicos, getNotificacoes, getPrestacaoControle, confirmarPresenca,
 } from "@/lib/firestore";
 import { mensagemErro } from "@/lib/errors";
+import IndicarSubstituto from "@/components/escalas/IndicarSubstituto";
 import { CULTO_LABELS, escalaPublicada, escalasVisiveis, type Equipe, type Escala, type Musica, type Notificacao } from "@/lib/types";
 import { playlistYoutube, resolverSetlist } from "@/lib/exportar";
 import { PaletaResumo } from "@/components/escalas/PaletaPicker";
@@ -93,6 +94,8 @@ export default function DashboardPage() {
   const playlist = playlistYoutube(itens);
   const confirmados = destaque?.membros.filter(m => m.confirmado === true).length ?? 0;
   const outras = futuras.filter(e => e.id !== destaque?.id).slice(0, 3);
+
+  const [substituir, setSubstituir] = useState(false);
 
   async function responder(confirmado: boolean) {
     if (!destaque || !user) return;
@@ -193,13 +196,15 @@ export default function DashboardPage() {
               {meuStatus && escalaPublicada(destaque) && (
                 meuStatus.confirmado === null ? (
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2 bg-black/20 rounded-2xl p-3 border border-white/10">
-                    <p className="text-sm text-white flex-1">Você está escalado(a). Vai participar?</p>
+                    <p className="text-sm text-white flex-1">
+                      {meuStatus.substitutoDe ? <>Você foi indicado(a) no lugar de <strong>{meuStatus.substitutoDe.split(" ")[0]}</strong>. Vai participar?</> : "Você está escalado(a). Vai participar?"}
+                    </p>
                     <div className="flex gap-2">
                       <button disabled={respondendo} onClick={() => responder(true)}
                         className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 text-white text-sm font-semibold shadow-lg shadow-emerald-500/30 hover:brightness-110">
                         <CheckCircle2 size={16} /> Confirmar
                       </button>
-                      <button disabled={respondendo} onClick={() => responder(false)}
+                      <button disabled={respondendo} onClick={() => setSubstituir(true)}
                         className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white/10 text-white text-sm font-semibold border border-white/15 hover:bg-white/15">
                         <XCircle size={16} /> Não poderei
                       </button>
@@ -359,6 +364,10 @@ export default function DashboardPage() {
             </Link>
           ))}
         </section>
+      )}
+      {substituir && destaque && user && (
+        <IndicarSubstituto escala={destaque} user={user} aberto={substituir}
+          onFechar={() => setSubstituir(false)} onFeito={load} />
       )}
     </div>
   );

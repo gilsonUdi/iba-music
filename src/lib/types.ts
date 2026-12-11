@@ -130,6 +130,15 @@ export interface EscalaMembro {
   name: string;
   instrumento: Instrumento;
   confirmado: boolean | null; // null = aguardando, true = confirmado, false = recusou
+  substitutoDe?: string;      // nome de quem ele está substituindo nesta escala
+}
+
+/** Músico que não pode ir indica outro para o lugar dele (só nesta escala). */
+export interface Substituicao {
+  uid: string;
+  name: string;
+  instrumento?: Instrumento;
+  motivo?: string;
 }
 
 /** "elaboracao": data/equipe definidas, ainda montando músicos e músicas. "publicada": concluída. */
@@ -150,6 +159,7 @@ export interface Escala {
   tecnicoSomUid?: string; // quando o técnico tem conta (ele mesmo assumiu ou foi escolhido)
   comunicacao?: string;  // responsável da comunicação na escala
   comunicacaoUid?: string;
+  substituicoes?: Record<string, Substituicao>; // uid de quem saiu → quem entra no lugar
   setlist?: string[];    // IDs das músicas do repertório (legado e estatísticas)
   setlistItens?: SetlistItem[]; // setlist ordenado (repertório + avulsas)
   paletaCores?: string[]; // hex das cores de roupa combinadas
@@ -248,7 +258,7 @@ export interface Musica {
 }
 
 // ── NOTIFICAÇÕES ──────────────────────────────────────────────────────────────
-export type NotificacaoTipo = "aviso" | "escala" | "ensaio" | "urgente";
+export type NotificacaoTipo = "aviso" | "escala" | "ensaio" | "urgente" | "substituicao";
 
 export interface Notificacao {
   id: string;
